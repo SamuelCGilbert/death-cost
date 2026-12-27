@@ -50,4 +50,6 @@ public class DeathEstimate
 	/** True when any part of the total is an estimate. */
 	boolean estimate;
 	List<String> notes;
+	/** Items with unusual rules (always kept, deleted, broken, untradeable...) and how to get them back. */
+	List<SpecialCase> specialCases;
 }

@@ -80,16 +80,21 @@ public enum Location
 		14160, 14162, 14164, 14674, 14676, 15184, 15186, 15188, 15696, 15698, 15700),
 
 	// Grave deaths with a learner discount
-	VARDORVIS("Vardorvis", LocationKind.GRAVE, 0, Discount.dt2("Vardorvis"), "Vardorvis", 4405),
-	DUKE_SUCELLUS("Duke Sucellus", LocationKind.GRAVE, 0, Discount.dt2("Duke Sucellus"), "Duke Sucellus", 12132),
-	THE_WHISPERER("The Whisperer", LocationKind.GRAVE, 0, Discount.dt2("The Whisperer"), "The Whisperer", 10595),
-	THE_LEVIATHAN("The Leviathan", LocationKind.GRAVE, 0, Discount.dt2("The Leviathan"), "The Leviathan", 8291),
-	YAMA("Yama", LocationKind.GRAVE, 0, new Discount(75, 10, "Yama", "kills"), "Yama", 6045),
-	FORTIS_COLOSSEUM("Fortis Colosseum", LocationKind.GRAVE, 0, new Discount(75, 100, null, "waves"), "Fortis Colosseum", 7216),
-	FRACTURED_ARCHIVE("The Fractured Archive", LocationKind.GRAVE, 0, new Discount(75, 5, "The Fractured Archive", "clears"),
-		"The Fractured Archive", 16214, 16215, 16216, 16472, 16474, 16726, 16727, 16728),
-	/** No region known yet; callers pick it by name. */
-	DOOM_OF_MOKHAIOTL("Doom of Mokhaiotl", LocationKind.GRAVE, 0, new Discount(75, 20, null, "delves"), "Doom of Mokhaiotl"),
+	// Regions and thresholds match the game's own fee script, clientscript gravestone_generic_fee_modifiers
+	// (cache 2026-10-20, Joshua-F/osrs-dumps), which checks the death tile and these kill counts.
+	VARDORVIS("Vardorvis", LocationKind.GRAVE, 0, Discount.kills(5), "Vardorvis", 4405),
+	DUKE_SUCELLUS("Duke Sucellus", LocationKind.GRAVE, 0, Discount.kills(5), "Duke Sucellus", 12132),
+	THE_WHISPERER("The Whisperer", LocationKind.GRAVE, 0, Discount.kills(5), "The Whisperer", 10595, 9571),
+	THE_LEVIATHAN("The Leviathan", LocationKind.GRAVE, 0, Discount.kills(5), "The Leviathan", 8291),
+	YAMA("Yama", LocationKind.GRAVE, 0, Discount.kills(10), "Yama", 5789, 6045),
+	FORTIS_COLOSSEUM("Fortis Colosseum", LocationKind.GRAVE, 0, new Discount(75, 100, "waves cleared"), "Fortis Colosseum", 7216),
+	FRACTURED_ARCHIVE("The Fractured Archive", LocationKind.GRAVE, 0, new Discount(75, 5, "clears"),
+		"The Fractured Archive", 16214, 16215, 16216, 16471, 16472, 16726, 16727, 16728),
+	DOOM_OF_MOKHAIOTL("Doom of Mokhaiotl", LocationKind.GRAVE, 0, new Discount(75, 20, "delve levels"), "Doom of Mokhaiotl",
+		5269, 13668, 14180),
+	/** The discount counts kills since the 2026 change, for every player ("Maggot King", update history). */
+	MAGGOT_KING("Maggot King", LocationKind.GRAVE, 0, new Discount(75, 5, "kills since the discount started"), "Maggot King",
+		11645),
 
 	// Always PvP
 	REVENANT_CAVES("Revenant Caves", LocationKind.ALWAYS_PVP, 0, null, "Revenant Caves",
@@ -139,6 +144,8 @@ public enum Location
 	/**
 	 * Monsters whose name isn't the place's name. Anything not here or in {@link #fromName} is a normal grave death.
 	 */
+	private static final Map<Location, java.util.List<String>> ALIAS_NAMES = new java.util.EnumMap<>(Location.class);
+
 	private static final Map<String, Location> MONSTERS;
 
 	static
@@ -156,6 +163,8 @@ public enum Location
 			"Lizardman shaman", "Skeletal Mystic", "Ice demon", "Deathly ranger", "Deathly mage");
 		alias(m, GAUNTLET, "Crystalline Hunllef", "Corrupted Hunllef");
 		alias(m, ALCHEMICAL_HYDRA, "Alchemical Hydra");
+		alias(m, DOOM_OF_MOKHAIOTL, "Doom", "Mokhaiotl");
+		alias(m, FORTIS_COLOSSEUM, "Colosseum");
 		MONSTERS = Collections.unmodifiableMap(m);
 	}
 
@@ -164,7 +173,14 @@ public enum Location
 		for (String name : monsters)
 		{
 			m.put(norm(name), l);
+			ALIAS_NAMES.computeIfAbsent(l, k -> new java.util.ArrayList<>()).add(name);
 		}
+	}
+
+	/** The monster names that map to a place (for search). */
+	public static java.util.List<String> aliasesOf(Location l)
+	{
+		return Collections.unmodifiableList(ALIAS_NAMES.getOrDefault(l, Collections.emptyList()));
 	}
 
 	/** Lower case, letters and digits only, no leading "the", no "(awakened)"-style suffix. */
@@ -239,6 +255,11 @@ public enum Location
 		return wikiPage;
 	}
 
+	public int[] getRegions()
+	{
+		return regions.clone();
+	}
+
 	/**
 	 * A learner discount on the grave fee ("Death/Item Recovery Fees", "Discounted deaths").
 	 */
@@ -246,20 +267,18 @@ public enum Location
 	{
 		private final int percentOff;
 		private final int threshold;
-		private final String killCountName;
 		private final String unit;
 
-		Discount(int percentOff, int threshold, String killCountName, String unit)
+		Discount(int percentOff, int threshold, String unit)
 		{
 			this.percentOff = percentOff;
 			this.threshold = threshold;
-			this.killCountName = killCountName;
 			this.unit = unit;
 		}
 
-		static Discount dt2(String boss)
+		static Discount kills(int threshold)
 		{
-			return new Discount(75, 5, boss, "kills");
+			return new Discount(75, threshold, "kills");
 		}
 
 		public int getPercentOff()
@@ -270,12 +289,6 @@ public enum Location
 		public int getThreshold()
 		{
 			return threshold;
-		}
-
-		/** The name in "Your X kill count is: N.", or null when the plugin can't track it. */
-		public String getKillCountName()
-		{
-			return killCountName;
 		}
 
 		public String getUnit()

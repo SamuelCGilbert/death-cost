@@ -40,11 +40,12 @@ public interface DeathCostConfig extends Config
 	@ConfigSection(name = "Activity settings", description = "Things the plugin can't read from the game", position = 1)
 	String activitySection = "activity";
 
-	@ConfigItem(keyName = "showOverlay", name = "Show overlay", description = "Show the death cost box on screen",
+	@ConfigItem(keyName = "showOverlay", name = "Show overlay",
+		description = "Show the death cost box on screen (the side panel always has it)",
 		section = overlaySection, position = 0)
 	default boolean showOverlay()
 	{
-		return true;
+		return false;
 	}
 
 	@ConfigItem(keyName = "hideWhenSafe", name = "Hide when free",
@@ -76,23 +77,15 @@ public interface DeathCostConfig extends Config
 	}
 
 	@ConfigItem(keyName = "showPanel", name = "Side panel",
-		description = "Add a side panel with every item's fate and the notes", section = overlaySection, position = 5)
+		description = "Add a side panel with the cost, a boss search and the special cases", section = overlaySection,
+		position = 5)
 	default boolean showPanel()
 	{
 		return true;
 	}
 
-	@ConfigItem(keyName = "assumeLearnerDiscount", name = "Assume learner discount",
-		description = "When a kill count isn't known yet, assume you still get the 75% learner discount "
-			+ "(DT2 bosses, Yama, Colosseum, Doom, Fractured Archive) and Zulrah's free retrieval",
-		section = activitySection, position = 0)
-	default boolean assumeLearnerDiscount()
-	{
-		return false;
-	}
-
 	@ConfigItem(keyName = "tobEntryMode", name = "ToB: Entry Mode",
-		description = "You're doing Theatre of Blood Entry Mode (free retrieval)", section = activitySection, position = 1)
+		description = "You're doing Theatre of Blood Entry Mode (free retrieval)", section = activitySection, position = 0)
 	default boolean tobEntryMode()
 	{
 		return false;
@@ -100,7 +93,7 @@ public interface DeathCostConfig extends Config
 
 	@ConfigItem(keyName = "toaDeathInvocations", name = "ToA: death invocations",
 		description = "Your Tombs of Amascut raid uses a limited-attempts invocation, so a team wipe costs up to 500k",
-		section = activitySection, position = 2)
+		section = activitySection, position = 1)
 	default boolean toaDeathInvocations()
 	{
 		return false;

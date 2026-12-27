@@ -40,4 +40,5 @@ public class ItemOutcome
 	long value;
 	/** Coins this outcome costs the player (value lost, repair, rebuy); fees are separate. */
 	long cost;
+	boolean tradeable;
 }

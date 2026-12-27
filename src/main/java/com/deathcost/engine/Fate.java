@@ -32,13 +32,13 @@ public enum Fate
 	KEPT("Kept"),
 	ALWAYS_KEPT("Always kept"),
 	GRAVE("To grave"),
-	GROUND("Dropped (UIM, 60 min)"),
+	GROUND("Dropped (UIM)"),
 	DEATHBANK("To retrieval service"),
 	TO_KILLER("Lost to killer"),
-	BROKEN("Kept broken (repair)"),
-	MANGLED("Kept mangled (500k repair)"),
-	DESTROYED("Destroyed (untradeable)"),
-	REBUY("Lost, buy it again"),
+	BROKEN("Kept broken"),
+	MANGLED("Kept mangled"),
+	DESTROYED("Destroyed"),
+	REBUY("Buy again"),
 	DELETED("Deleted");
 
 	private final String label;

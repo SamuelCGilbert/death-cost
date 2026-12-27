@@ -116,7 +116,7 @@ public class DeathCostEngineTest
 
 	private static ItemOutcome o(long value)
 	{
-		return new ItemOutcome(1, "x", 1, Fate.GRAVE, value, 0);
+		return new ItemOutcome(1, "x", 1, Fate.GRAVE, value, 0, true);
 	}
 
 	// --- kept items ---
@@ -420,6 +420,132 @@ public class DeathCostEngineTest
 		assertEquals(ItemRules.Kind.ALWAYS_LOST, ItemRules.get(12789).getKind());
 		assertEquals(ItemRules.Kind.ALWAYS_LOST_PVP, ItemRules.get(12791).getKind());
 		assertEquals(ItemRules.Kind.ALWAYS_KEPT, ItemRules.get(13190).getKind());
+	}
+
+	// --- learner discounts from the game's own fee script ---
+
+	@Test
+	public void discountRegionsMatchTheFeeScript()
+	{
+		// gravestone_generic_fee_modifiers zones: mapsquare (x, z) -> region x << 8 | z
+		assertEquals(Location.THE_WHISPERER, Location.fromRegion(37 << 8 | 99));
+		assertEquals(Location.YAMA, Location.fromRegion(22 << 8 | 157));
+		assertEquals(Location.YAMA, Location.fromRegion(23 << 8 | 157));
+		assertEquals(Location.DOOM_OF_MOKHAIOTL, Location.fromRegion(20 << 8 | 149));
+		assertEquals(Location.DOOM_OF_MOKHAIOTL, Location.fromRegion(53 << 8 | 100));
+		assertEquals(Location.MAGGOT_KING, Location.fromRegion(45 << 8 | 125));
+		assertEquals(Location.FRACTURED_ARCHIVE, Location.fromRegion(64 << 8 | 87));
+	}
+
+	@Test
+	public void everyRegionBelongsToOnePlace()
+	{
+		java.util.Map<Integer, Location> seen = new java.util.HashMap<>();
+		for (Location l : Location.values())
+		{
+			for (int r : l.getRegions())
+			{
+				Location prev = seen.put(r, l);
+				assertTrue("region " + r + " is in " + prev + " and " + l, prev == null);
+			}
+		}
+	}
+
+	@Test
+	public void learnerDiscountNotesSayWhereYouAre()
+	{
+		DeathEstimate learner = est(at(Location.YAMA).killCount(3), TBOW, SCYTHE, TORVA, BOWFA, ANGUISH);
+		assertTrue(learner.getNotes().stream().anyMatch(n -> n.startsWith("Learner discount: 3 of 10 kills")));
+		DeathEstimate done = est(at(Location.YAMA).killCount(10), TBOW, SCYTHE, TORVA, BOWFA, ANGUISH);
+		assertEquals(200_000, done.getTotalCost());
+		assertTrue(done.getNotes().stream().anyMatch(n -> n.startsWith("Learner discount used up")));
+		assertEquals(50_000, learner.getTotalCost());
+	}
+
+	// --- special cases ---
+
+	private static SpecialCase special(DeathEstimate e, String title)
+	{
+		for (SpecialCase c : e.getSpecialCases())
+		{
+			if (c.getTitle().equals(title))
+			{
+				return c;
+			}
+		}
+		return null;
+	}
+
+	@Test
+	public void skillcapeIsExplainedAsAnUntradeable()
+	{
+		DeathItem cape = item(9747, "Attack cape(t)", 59_400, false);
+		DeathEstimate e = est(at(Location.DEFAULT), TBOW, SCYTHE, TORVA, cape);
+		SpecialCase c = special(e, "Untradeable items");
+		assertTrue(c != null && c.getItems().contains("Attack cape(t)"));
+		assertTrue(c.getDetail().contains("Death's Office"));
+		assertTrue(c.getDetail().contains("99k"));
+		assertTrue(SpecialCases.isAccomplishmentCape("Quest point cape (t)"));
+		assertTrue(SpecialCases.isAccomplishmentCape("Woodcut. cape"));
+		assertFalse(SpecialCases.isAccomplishmentCape("Fire cape"));
+		assertFalse(SpecialCases.isAccomplishmentCape("Obsidian cape"));
+	}
+
+	@Test
+	public void deathbankUntradeablesWarnAboutTheNextDeath()
+	{
+		DeathItem cape = item(9747, "Attack cape(t)", 59_400, false);
+		SpecialCase c = special(est(at(Location.VORKATH), TBOW, SCYTHE, TORVA, cape), "Untradeable items");
+		assertTrue(c.getDetail().contains("before your next unsafe death"));
+	}
+
+	@Test
+	public void pvpSpecialCases()
+	{
+		DeathItem slayer = item(11865, "Slayer helmet (i)", 0, false);
+		DeathEstimate e = est(at(Location.DEFAULT).wildernessLevel(30).killedByPlayer(true).skulled(true),
+			FIRE_CAPE, INFERNAL, INFERNAL_L, BARROWS_GLOVES, LOOTING_BAG, slayer, BOND);
+		assertTrue(special(e, "Broken (still yours)").getItems().contains("Fire cape (repair 150k)"));
+		assertTrue(special(e, "Lost for good").getItems().contains("Infernal cape"));
+		assertTrue(special(e, "Mangled (still yours)").getItems().contains("Infernal cape (l)"));
+		assertTrue(special(e, "Buy it again").getItems().get(0).contains("Culinaromancer's Chest"));
+		assertTrue(special(e, "Deleted").getDetail().contains("looting bag's contents"));
+		assertTrue(special(e, "Slayer helmet").getItems().contains("Slayer helmet (i)"));
+		assertEquals(1, qty(e, "Slayer helmet (i)", Fate.DESTROYED));
+		assertFalse(special(e, "Lost for good").getItems().contains("Slayer helmet (i)"));
+		assertTrue(special(e, "Always kept").getItems().contains("Old school bond"));
+	}
+
+	@Test
+	public void safeDeathHasNoSpecialCases()
+	{
+		assertTrue(est(at(Location.INFERNO), INFERNAL, LOOTING_BAG).getSpecialCases().isEmpty());
+	}
+
+	// --- search ---
+
+	private static String first(String q)
+	{
+		List<Places.Target> r = Places.search(q, 5);
+		return r.isEmpty() ? null : r.get(0).getLabel();
+	}
+
+	@Test
+	public void searchFindsBossesFuzzily()
+	{
+		assertEquals("Vorkath", first("vork"));
+		assertEquals("Vorkath", first("vorkth"));
+		assertEquals("Grotesque Guardians", first("gg"));
+		assertEquals("Grotesque Guardians", first("dusk"));
+		assertEquals("Theatre of Blood", first("tob"));
+		assertEquals("Alchemical Hydra", first("hydra"));
+		assertEquals("Inferno", first("zuk"));
+		assertEquals("Cerberus", first("cerb"));
+		assertEquals("Doom of Mokhaiotl", first("doom"));
+		assertEquals("Kree'arra", first("kreearra"));
+		assertTrue(first("wildy").startsWith("Wilderness"));
+		assertTrue(Places.search("", 5).isEmpty());
+		assertTrue(Places.search("qqqqzz", 5).isEmpty());
 	}
 
 	@Test

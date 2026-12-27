@@ -275,6 +275,16 @@ final class ApiCodec
 		}
 		m.put("items", items);
 		m.put("notes", new ArrayList<>(e.getNotes()));
+		List<Map<String, Object>> special = new ArrayList<>();
+		for (com.deathcost.engine.SpecialCase c : e.getSpecialCases())
+		{
+			Map<String, Object> sc = new LinkedHashMap<>();
+			sc.put("title", c.getTitle());
+			sc.put("detail", c.getDetail());
+			sc.put("items", new ArrayList<>(c.getItems()));
+			special.add(sc);
+		}
+		m.put("specialCases", special);
 		boolean pi = set.getScenario().isProtectItem();
 		DeathEstimate other = set.getOtherProtectItem();
 		m.put("withProtectItem", pi ? e.getTotalCost() : other == null ? e.getTotalCost() : other.getTotalCost());

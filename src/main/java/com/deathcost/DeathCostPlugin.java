@@ -26,6 +26,7 @@ package com.deathcost;
 
 import com.deathcost.engine.DeathItem;
 import com.deathcost.engine.DeathScenario;
+import com.deathcost.engine.Places;
 import com.google.inject.Provides;
 import java.awt.Color;
 import java.awt.Graphics2D;
@@ -38,10 +39,8 @@ import javax.inject.Inject;
 import javax.swing.SwingUtilities;
 import lombok.Getter;
 import lombok.extern.slf4j.Slf4j;
-import net.runelite.api.ChatMessageType;
 import net.runelite.api.Client;
 import net.runelite.api.GameState;
-import net.runelite.api.events.ChatMessage;
 import net.runelite.api.events.GameTick;
 import net.runelite.client.callback.ClientThread;
 import net.runelite.client.config.ConfigManager;
@@ -88,11 +87,11 @@ public class DeathCostPlugin extends Plugin
 	@Inject
 	private GameStateReader reader;
 
-	@Inject
-	private KillCounts killCounts;
-
 	@Getter
 	private volatile EstimateSet current;
+
+	/** The place picked in the panel's search, or null for "where I stand". */
+	private volatile Places.Target simulating;
 
 	private DeathCostPanel panel;
 	private NavigationButton navButton;
@@ -108,7 +107,7 @@ public class DeathCostPlugin extends Plugin
 	protected void startUp()
 	{
 		overlayManager.add(overlay);
-		panel = new DeathCostPanel();
+		panel = new DeathCostPanel(this::simulate);
 		navButton = NavigationButton.builder()
 			.tooltip("Death Cost")
 			.icon(icon())
@@ -130,33 +129,48 @@ public class DeathCostPlugin extends Plugin
 		overlayManager.remove(overlay);
 		clientToolbar.removeNavigation(navButton);
 		current = null;
+		simulating = null;
 		panelSignature = null;
+	}
+
+	/** From the panel (Swing thread): simulate a death at {@code target}, or null to go back to here. */
+	private void simulate(Places.Target target)
+	{
+		simulating = target;
+		panelSignature = null;
+		clientThread.invoke(this::refresh);
 	}
 
 	@Subscribe
 	public void onGameTick(GameTick tick)
 	{
+		refresh();
+	}
+
+	/** Recompute on the client thread; the panel only redraws when something changed. */
+	private void refresh()
+	{
 		if (client.getGameState() != GameState.LOGGED_IN)
 		{
 			return;
 		}
-		EstimateSet set = EstimateSet.compute(reader.carriedItems(), reader.currentScenario(), null);
-		current = set;
-		String sig = signature(set);
-		if (config.showPanel() && !sig.equals(panelSignature))
+		List<DeathItem> items = reader.carriedItems();
+		EstimateSet here = EstimateSet.compute(items, reader.currentScenario(), null);
+		current = here;
+		if (!config.showPanel())
+		{
+			return;
+		}
+		Places.Target target = simulating;
+		EstimateSet shown = target == null ? here : EstimateSet.compute(items, reader.scenarioAt(target), null);
+		String sig = (target == null ? "" : target.getLabel() + "#") + signature(shown)
+			+ (target == null ? "" : "#" + signature(here));
+		if (!sig.equals(panelSignature))
 		{
 			panelSignature = sig;
 			boolean deadman = reader.isDeadman();
-			SwingUtilities.invokeLater(() -> panel.update(set, deadman));
-		}
-	}
-
-	@Subscribe
-	public void onChatMessage(ChatMessage event)
-	{
-		if (event.getType() == ChatMessageType.GAMEMESSAGE || event.getType() == ChatMessageType.SPAM)
-		{
-			killCounts.onGameMessage(event.getMessage());
+			EstimateSet hereForPanel = target == null ? null : here;
+			SwingUtilities.invokeLater(() -> panel.update(shown, target, hereForPanel, deadman));
 		}
 	}
 
@@ -230,7 +244,8 @@ public class DeathCostPlugin extends Plugin
 
 	private static String signature(EstimateSet set)
 	{
-		StringBuilder sb = new StringBuilder(set.getMain().getContext()).append('|').append(set.getMain().getTotalCost());
+		StringBuilder sb = new StringBuilder(set.getMain().getContext()).append('|').append(set.getMain().getTotalCost())
+			.append('|').append(set.getMain().getNotes().hashCode());
 		set.getMain().getItems().forEach(o -> sb.append('|').append(o.getId()).append(':').append(o.getQuantity())
 			.append(':').append(o.getFate()));
 		if (set.getOtherProtectItem() != null)

@@ -77,4 +77,5 @@ tasks.register('shadowJar', Jar) {
 // Guice 4.1 (RuneLite's) needs this on newer JDKs for the wiring test
 tasks.named('test') {
 	jvmArgs '--add-opens=java.base/java.lang=ALL-UNNAMED'
+	systemProperty 'java.awt.headless', 'true'
 }

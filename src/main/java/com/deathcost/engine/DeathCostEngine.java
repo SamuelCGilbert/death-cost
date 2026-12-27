@@ -71,11 +71,11 @@ public final class DeathCostEngine
 			List<ItemOutcome> kept = new ArrayList<>();
 			for (DeathItem i : items)
 			{
-				kept.add(new ItemOutcome(i.getId(), i.getName(), i.getQuantity(), Fate.KEPT, i.stackValue(), 0));
+				kept.add(out(i, i.getQuantity(), Fate.KEPT, i.stackValue(), 0));
 			}
 			notes.add("Safe death: you respawn with every item (OSRS Wiki, " + loc.getWikiPage() + ").");
 			return new DeathEstimate(loc.getDisplayName() + " (safe)", LocationKind.SAFE, false, 0,
-				Collections.emptyList(), Collections.emptyList(), kept, 0, 0, false, notes);
+				Collections.emptyList(), Collections.emptyList(), kept, 0, 0, false, notes, Collections.emptyList());
 		}
 
 		int slots = keptSlots(s);
@@ -94,7 +94,7 @@ public final class DeathCostEngine
 
 			if (kind == ItemRules.Kind.ALWAYS_LOST || (kind == ItemRules.Kind.ALWAYS_LOST_PVP && pvp))
 			{
-				outcomes.add(new ItemOutcome(item.getId(), item.getName(), item.getQuantity(), Fate.DELETED,
+				outcomes.add(out(item, item.getQuantity(), Fate.DELETED,
 					item.stackValue(), item.stackValue()));
 				continue;
 			}
@@ -105,7 +105,7 @@ public final class DeathCostEngine
 				|| (!uim && kind == ItemRules.Kind.LOCKED_BREAKABLE && !pvp);
 			if (alwaysKept)
 			{
-				outcomes.add(new ItemOutcome(item.getId(), item.getName(), item.getQuantity(), Fate.ALWAYS_KEPT,
+				outcomes.add(out(item, item.getQuantity(), Fate.ALWAYS_KEPT,
 					item.stackValue(), 0));
 				continue;
 			}
@@ -137,7 +137,7 @@ public final class DeathCostEngine
 				int keep = Math.min(slotsLeft, qty);
 				slotsLeft -= keep;
 				qty -= keep;
-				outcomes.add(new ItemOutcome(item.getId(), item.getName(), keep, Fate.KEPT, keep * item.getUnitPrice(), 0));
+				outcomes.add(out(item, keep, Fate.KEPT, keep * item.getUnitPrice(), 0));
 			}
 			if (qty == 0)
 			{
@@ -152,22 +152,22 @@ public final class DeathCostEngine
 				if (o == null)
 				{
 					untradeableUnknown = true;
-					o = new ItemOutcome(item.getId(), item.getName(), qty, Fate.DESTROYED, value, 0);
+					o = out(item, qty, Fate.DESTROYED, value, 0);
 					destroyed.add(item.getName());
 				}
 			}
 			else if (loc.getKind() == LocationKind.RETRIEVAL || loc.getKind() == LocationKind.RETRIEVAL_TIERED)
 			{
-				o = new ItemOutcome(item.getId(), item.getName(), qty, Fate.DEATHBANK, value, 0);
+				o = out(item, qty, Fate.DEATHBANK, value, 0);
 				reclaim.add(o);
 			}
 			else if (uim)
 			{
-				o = new ItemOutcome(item.getId(), item.getName(), qty, Fate.GROUND, value, 0);
+				o = out(item, qty, Fate.GROUND, value, 0);
 			}
 			else
 			{
-				o = new ItemOutcome(item.getId(), item.getName(), qty, Fate.GRAVE, value, 0);
+				o = out(item, qty, Fate.GRAVE, value, 0);
 				reclaim.add(o);
 			}
 			outcomes.add(o);
@@ -227,7 +227,7 @@ public final class DeathCostEngine
 			estimate |= l.isEstimate();
 		}
 		return new DeathEstimate(context, loc.getKind(), pvp, total, breakdown, alternatives, outcomes, risked, slots,
-			estimate, notes);
+			estimate, notes, SpecialCases.build(outcomes, s));
 	}
 
 	private static String pvmFees(DeathScenario s, Location loc, boolean uim, List<ItemOutcome> reclaim,
@@ -307,21 +307,28 @@ public final class DeathCostEngine
 				long grave = Fees.grave(reclaim, iron);
 				long office = Fees.deathsOffice(reclaim, iron);
 				Location.Discount d = loc.getDiscount();
-				String gLabel = "Grave fee (reclaim within 15 min)";
+				String gLabel = "Grave fee";
 				if (d != null)
 				{
 					Integer kc = s.getKillCount();
 					long dGrave = Fees.applyPercentOff(grave, d.getPercentOff());
-					if (kc != null && kc < d.getThreshold())
-					{
-						grave = dGrave;
-						office = Fees.applyPercentOff(office, d.getPercentOff());
-						gLabel += " (" + d.getPercentOff() + "% learner discount)";
-					}
-					else if (kc == null)
+					if (kc == null)
 					{
 						notes.add(d.getPercentOff() + "% off until " + d.getThreshold() + " " + d.getUnit()
 							+ "; your count isn't known, so the full fee is shown (" + shortCoins(dGrave) + " with it).");
+					}
+					else if (kc < d.getThreshold())
+					{
+						grave = dGrave;
+						office = Fees.applyPercentOff(office, d.getPercentOff());
+						gLabel += ", " + d.getPercentOff() + "% learner discount";
+						notes.add("Learner discount: " + kc + " of " + d.getThreshold() + " " + d.getUnit()
+							+ " so far. It doesn't apply if an earlier grave is still up when you die (they merge).");
+					}
+					else
+					{
+						notes.add("Learner discount used up (" + kc + " " + d.getUnit() + ", it ends at "
+							+ d.getThreshold() + ").");
 					}
 				}
 				boolean stackEstimate = false;
@@ -330,7 +337,7 @@ public final class DeathCostEngine
 					stackEstimate |= o.getQuantity() > 1 && o.getValue() >= Fees.FREE_BELOW;
 				}
 				breakdown.add(new CostLine(gLabel, grave, stackEstimate));
-				alternatives.add(new CostLine("If it reaches Death's Office instead", office, stackEstimate));
+				alternatives.add(new CostLine("Death's Office (after 15 min)", office, stackEstimate));
 				if (stackEstimate)
 				{
 					notes.add("Stacks are valued as one item for fees (inferred from the wiki's glory note).");
@@ -354,32 +361,43 @@ public final class DeathCostEngine
 			if (rule.isHighTier() && deep)
 			{
 				destroyed.add(item.getName());
-				return new ItemOutcome(item.getId(), item.getName(), qty, Fate.DESTROYED, value, 0);
+				return out(item, qty, Fate.DESTROYED, value, 0);
 			}
-			return new ItemOutcome(item.getId(), item.getName(), qty, Fate.BROKEN, value, qty * repairCost(rule, s));
+			return out(item, qty, Fate.BROKEN, value, qty * repairCost(rule, s));
 		}
 		if (kind == ItemRules.Kind.LOCKED_BREAKABLE)
 		{
 			if (rule.isHighTier() && deep)
 			{
-				return new ItemOutcome(item.getId(), item.getName(), qty, Fate.MANGLED, value, qty * ItemRules.MANGLED_REPAIR);
+				return out(item, qty, Fate.MANGLED, value, qty * ItemRules.MANGLED_REPAIR);
 			}
-			return new ItemOutcome(item.getId(), item.getName(), qty, Fate.BROKEN, value, qty * repairCost(rule, s));
+			return out(item, qty, Fate.BROKEN, value, qty * repairCost(rule, s));
 		}
 		if (kind == ItemRules.Kind.PVP_REBUY)
 		{
-			return new ItemOutcome(item.getId(), item.getName(), qty, Fate.REBUY, value, qty * rule.getCoins());
+			return out(item, qty, Fate.REBUY, value, qty * rule.getCoins());
 		}
 		if (item.isTradeable())
 		{
-			return new ItemOutcome(item.getId(), item.getName(), qty, Fate.TO_KILLER, value, value);
+			return out(item, qty, Fate.TO_KILLER, value, value);
+		}
+		if (SpecialCases.isSlayerHelmet(item.getName()))
+		{
+			// the killer gets a black mask, the imbue is refunded, the other parts are lost ("Items Kept on Death")
+			destroyed.add(item.getName());
+			return out(item, qty, Fate.DESTROYED, value, 0);
 		}
 		if (s.isHighRisk())
 		{
 			return null;
 		}
 		// other untradeables are kept or go to the grave (2026-06-17 Trouver rework, "Wilderness")
-		return new ItemOutcome(item.getId(), item.getName(), qty, Fate.GRAVE, value, 0);
+		return out(item, qty, Fate.GRAVE, value, 0);
+	}
+
+	private static ItemOutcome out(DeathItem item, int qty, Fate fate, long value, long cost)
+	{
+		return new ItemOutcome(item.getId(), item.getName(), qty, fate, value, cost, item.isTradeable());
 	}
 
 	static long repairCost(ItemRules.Rule rule, DeathScenario s)

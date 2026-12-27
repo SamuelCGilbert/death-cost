@@ -46,6 +46,7 @@ import net.runelite.api.WorldType;
 import net.runelite.api.coords.WorldPoint;
 import net.runelite.api.gameval.InventoryID;
 import net.runelite.api.gameval.ItemID;
+import net.runelite.api.gameval.VarPlayerID;
 import net.runelite.api.gameval.VarbitID;
 import net.runelite.client.game.ItemManager;
 
@@ -69,9 +70,6 @@ class GameStateReader
 
 	@Inject
 	private ItemManager itemManager;
-
-	@Inject
-	private KillCounts killCounts;
 
 	@Inject
 	private DeathCostConfig config;
@@ -155,21 +153,51 @@ class GameStateReader
 		return types.contains(WorldType.DEADMAN) || types.contains(WorldType.SEASONAL);
 	}
 
-	/** The saved kill count for the location's discount; with "assume learner discount", unknown counts as 0. */
+	/**
+	 * The count a place's learner discount (or Zulrah's free retrieval) depends on, read from the same varps the
+	 * game's own fee script uses (clientscript gravestone_generic_fee_modifiers, cache 2026-10-20); null when the
+	 * place has no such rule. Call on the client thread.
+	 */
 	Integer killCount(Location location)
 	{
-		String name = location == Location.ZULRAH ? "Zulrah"
-			: location.getDiscount() == null ? null : location.getDiscount().getKillCountName();
-		if (name == null && location.getDiscount() == null)
+		switch (location)
 		{
-			return null;
+			case ZULRAH:
+				// also summed client-side by proc ca_total_killcount_boss, so the client receives it
+				return client.getVarpValue(VarPlayerID.TOTAL_SNAKEBOSS_KILLS);
+			case VARDORVIS:
+				return client.getVarpValue(VarPlayerID.TOTAL_VARDORVIS_KILLS);
+			case DUKE_SUCELLUS:
+				return client.getVarpValue(VarPlayerID.TOTAL_DUKE_SUCELLUS_KILLS);
+			case THE_WHISPERER:
+				return client.getVarpValue(VarPlayerID.TOTAL_WHISPERER_KILLS);
+			case THE_LEVIATHAN:
+				return client.getVarpValue(VarPlayerID.TOTAL_LEVIATHAN_KILLS);
+			case YAMA:
+				return client.getVarpValue(VarPlayerID.TOTAL_YAMA_KILLS);
+			case FORTIS_COLOSSEUM:
+				return client.getVarpValue(VarPlayerID.TOTAL_COLOSSEUM_WAVES_COMPLETED);
+			case DOOM_OF_MOKHAIOTL:
+				return client.getVarpValue(VarPlayerID.TOTAL_DOM_LEVELS);
+			case FRACTURED_ARCHIVE:
+				return client.getVarpValue(VarPlayerID.TOTAL_COMPLETED_THEFRACTUREDARCHIVE);
+			case MAGGOT_KING:
+				return client.getVarbitValue(VarbitID.MAGGOT_KING_REDUCED_DEATH_FEE_KILLS);
+			default:
+				return null;
 		}
-		Integer kc = name == null ? null : killCounts.get(name);
-		if (kc == null && config.assumeLearnerDiscount())
-		{
-			return 0;
-		}
-		return kc;
+	}
+
+	/** The scenario for dying at a searched place instead of here, with this account's state. */
+	DeathScenario scenarioAt(com.deathcost.engine.Places.Target target)
+	{
+		Location loc = target.getLocation();
+		return currentScenario().toBuilder()
+			.location(loc)
+			.wildernessLevel(target.getWildernessLevel())
+			.pvpWorld(false)
+			.killCount(killCount(loc))
+			.build();
 	}
 
 	/**

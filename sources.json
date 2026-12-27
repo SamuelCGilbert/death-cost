@@ -1,0 +1,27 @@
+{
+  "wiki": {
+    "Death": 15403323,
+    "Grave": 15352580,
+    "Death/Item Recovery Fees": 15381572,
+    "Item Retrieval Service": 15350506,
+    "Death's Office": 15394837,
+    "Death's coffer": 12713045,
+    "Items Kept on Death": 15433911,
+    "(broken)": 15418638,
+    "(mangled)": 15382374,
+    "(l)": 15404113,
+    "Perdu": 15394015,
+    "Wilderness": 15439973,
+    "PvP world": 15388957,
+    "Minigames": 15404071,
+    "Ultimate Ironman Mode": 15266339,
+    "Revenant Caves": 15397220,
+    "Barrows gloves": 15427005,
+    "Cape of Accomplishment": 15429705
+  },
+  "scripts": {
+    "script/[proc,gravestone_generic_fee_modifiers].cs2": "059dafbc4f2ae95dddb238be372a799050584702",
+    "script/[proc,in_dom_zone].cs2": "9e33dbbfc96404f28289b5efc5009d31c122431d",
+    "script/[proc,in_tfa_zone].cs2": "34a6d07c6790c99e7eaadae1e8645cfddb36c781"
+  }
+}
