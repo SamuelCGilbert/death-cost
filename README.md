@@ -1,0 +1,124 @@
+# Death Cost
+
+A RuneLite plugin that shows the **real coins a death costs right now**, with the gear and inventory you have, where you're standing. Use it to choose between your best gear and safer gear.
+
+"Real" means the coins actually gone after you die and get your items back as cheaply as the game allows:
+
+| Where you die | What the plugin counts |
+|---|---|
+| Most places (grave) | The grave fee if you get back within 15 minutes. Death's Office's 5% fee is shown next to it. |
+| Bosses with an Item Retrieval Service | The service's flat fee (Vorkath 100k, Hespori 25k, ...), or nothing if every item is kept. |
+| DT2 bosses, Yama, Fortis Colosseum, Fractured Archive | The grave fee, with the 75% learner discount while your kill count is below the threshold. |
+| Wilderness or PvP world, killed by a player | Every unprotected tradeable at GE value, plus repairs for broken untradeables (fire cape 150k, avernic defender 600k, ...), 500k per mangled locked item, and the rebuy price of quest rewards like barrows gloves. |
+| Safe deaths (Inferno, Fight Cave, CoX, NMZ, Pest Control, LMS, Soul Wars, ...) | 0. |
+
+It also handles: the 3 kept items (0 when skulled), Protect Item (+1, not on high-risk worlds), items that are always kept (bonds, giantsoul amulet, locked `(l)` items in PvM, ...) or always lost (looting bag, clue box, rune pouch in PvP, ...), ironman discounts (50% on grave and Death's Office fees), ultimate ironmen (keep nothing; free death pile; Zulrah always free), Zulrah's free retrieval below 50 kills, and ToB Entry Mode / ToA death invocations (set in the config).
+
+When a number is an estimate it shows a `~` and the side panel says why.
+
+## What you see
+
+- **Overlay** (top left): where the plugin thinks you are, the real cost, the breakdown, the Death's Office cost, and the cost with Protect Item switched the other way. In the Wilderness it shows both "if a player kills you" and "if a monster kills you".
+- **Side panel** (gravestone icon): every item's fate (kept, grave, retrieval service, lost to killer, broken, destroyed), and notes on anything estimated or not modelled.
+
+## Settings
+
+| Setting | Default | What it does |
+|---|---|---|
+| Show overlay | on | Show the box on screen. |
+| Hide when free | off | Hide the box when dying here costs nothing. |
+| Show breakdown | on | List the fees and losses that make up the cost. |
+| Compare Protect Item | on | Also show the cost with Protect Item switched. |
+| Show Death's Office cost | on | Also show the Death's Office fee for grave deaths. |
+| Side panel | on | Add the side panel. |
+| Assume learner discount | off | When a kill count isn't known yet, assume you still get learner discounts. Kill counts are read from the "Your X kill count is: N." message and saved per account. |
+| ToB: Entry Mode | off | Theatre of Blood Entry Mode (free retrieval). |
+| ToA: death invocations | off | Your raid has a limited-attempts invocation, so a team wipe costs up to 500k. |
+
+## Not modelled (yet)
+
+Food and potions in supply piles, charges inside charged items, ornament kits and untradeable attachments, slayer helmet parts in PvP, items already sitting in a deathbank (an unsafe death deletes them; the plugin reminds you), Deadman and seasonal worlds, Doom of Mokhaiotl / Maggot King / The Mimic location detection (other plugins can still ask by name), and Clan Wars. Stacks are valued as one item for fees; the wiki only implies this.
+
+## For other plugins
+
+Plugin Hub plugins can't call each other's classes, so Death Cost answers requests on RuneLite's `EventBus` with `PluginMessage`. Nothing happens if Death Cost isn't installed: you simply get no reply.
+
+**Request**: namespace `deathcost`, name `estimate`.
+
+```java
+Map<String, Object> data = new HashMap<>();
+data.put("requestId", "loadout-42");          // echoed back so you can match the reply
+data.put("items", List.of(                    // optional; leave it out to use what the player carries now
+	Map.of("id", ItemID.TWISTED_BOW, "quantity", 1),
+	Map.of("id", ItemID.DRAGON_ARROW, "quantity", 500)));
+data.put("location", "Vorkath");              // optional; enum name or display name, default: where the player is
+eventBus.post(new PluginMessage("deathcost", "estimate", data));
+```
+
+`items` can also be a `List` of item IDs (quantity 1 each) or a `Map` of ID to quantity. Noted IDs are fine.
+
+Optional fields; anything left out comes from the player's current state:
+
+| Field | Type | Meaning |
+|---|---|---|
+| `location` | String | A name from `Location.java`, e.g. `VORKATH`, `"Theatre of Blood"`, `"Phosani's Nightmare"`, `INFERNO`, `DEFAULT` (a normal grave death), `CURRENT`. An unknown name gives an error reply. Naming a place clears the current Wilderness level and PvP-world state. |
+| `regionId` | int | Pick the location by map region instead. |
+| `wildernessLevel` | int | 0 outside the Wilderness. |
+| `pvpWorld`, `highRisk` | boolean | Dangerous area of a PvP world / high-risk world. |
+| `killedByPlayer` | boolean | Default: true in the Wilderness and PvP areas (the costly case), and the reply then also has `ifKilledByMonster`. |
+| `skulled`, `protectItem` | boolean | |
+| `accountType` | String | `NORMAL`, `IRONMAN`, `ULTIMATE_IRONMAN`, `HARDCORE_IRONMAN`, `GROUP_IRONMAN`, `HARDCORE_GROUP_IRONMAN`, `UNRANKED_GROUP_IRONMAN`. |
+| `killCount` | int | Kill count for learner discounts and Zulrah. Default: the saved count. |
+| `toaDeathInvocations`, `tobEntryMode` | boolean | |
+
+**Reply**: namespace `deathcost`, name `estimateResult`, posted on the client thread:
+
+| Field | Type | Meaning |
+|---|---|---|
+| `version` | int | `1`. |
+| `requestId` | Object | Your `requestId`. |
+| `ok` | boolean | `false` with an `error` string when the request was bad. |
+| `totalCost` | long | Coins actually lost. |
+| `withProtectItem`, `withoutProtectItem` | long | The same death both ways. |
+| `ifKilledByMonster` | long | Only when the main estimate is a PvP death that a monster kill would change. |
+| `context` | String | e.g. `"Vorkath (retrieval 100k)"`. |
+| `kind` | String | `SAFE`, `GRAVE`, `RETRIEVAL`, `RETRIEVAL_TIERED`, `ALWAYS_PVP`. |
+| `pvp`, `estimate` | boolean | `estimate` is true when part of the total is an estimate. |
+| `keptSlots`, `riskedValue` | int, long | Items kept, and the value of everything not kept. |
+| `breakdown`, `alternatives` | List of Map | `label` (String), `coins` (long), `estimate` (boolean). |
+| `items` | List of Map | `id`, `name`, `quantity`, `fate` (`KEPT`, `ALWAYS_KEPT`, `GRAVE`, `GROUND`, `DEATHBANK`, `TO_KILLER`, `BROKEN`, `MANGLED`, `DESTROYED`, `REBUY`, `DELETED`), `value`, `cost`. |
+| `notes` | List of String | Plain-English caveats. |
+
+Death Cost posts `deathcost` / `ready` (`{"version": 1}`) when it starts, and again whenever it gets `deathcost` / `ping`, so you can tell whether it's installed.
+
+```java
+@Subscribe
+public void onPluginMessage(PluginMessage m)
+{
+	if ("deathcost".equals(m.getNamespace()) && "estimateResult".equals(m.getName())
+		&& "loadout-42".equals(m.getData().get("requestId")))
+	{
+		long cost = ((Number) m.getData().get("totalCost")).longValue();
+	}
+}
+```
+
+## Building and testing
+
+```
+./gradlew test       # engine, API and wiring tests
+./gradlew run        # RuneLite with Death Cost built in (developer mode)
+./gradlew shadowJar  # build/libs/death-cost-<version>-all.jar
+```
+
+The death rules live in `src/main/java/com/deathcost/engine/` and have no client code, so they're covered by plain unit tests.
+
+## Credits
+
+- Rules and fees: the [Old School RuneScape Wiki](https://oldschool.runescape.wiki/) pages Death, Grave, Death's Office, Item Retrieval Service, Items Kept on Death, (broken), (mangled), (l), Perdu, Wilderness, PvP world, Minigames, Ultimate Ironman Mode and the bosses' death mechanics sections, read 2026-12-27. Item IDs from the wiki's item data.
+- [Grave Cost](https://github.com/jason-r-taylor/grave-cost) by jason-r-taylor, and [Asset Manager](https://github.com/Philosoranen/asset-manager) by Philosoranen, both BSD-2: the first plugins to put grave, Death's Office and deathbank fees in RuneLite. Death Cost writes its own rules from the wiki but owes the idea to them.
+- [RuneLite](https://github.com/runelite/runelite) (BSD-2): map region IDs from the Discord plugin, and ideas from the old Items Kept on Death plugin (removed in 2020).
+
+## License
+
+BSD 2-Clause. See [LICENSE](LICENSE).
