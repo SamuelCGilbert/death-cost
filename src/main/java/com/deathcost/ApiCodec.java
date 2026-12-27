@@ -127,6 +127,12 @@ final class ApiCodec
 			// a named place replaces the current spot, so drop the current Wilderness/PvP-world state unless given
 			b.wildernessLevel(0).pvpWorld(false);
 		}
+		Object monster = data.get("monster");
+		if (loc == null && monster != null)
+		{
+			// a monster we don't know is fought somewhere ordinary: a grave death, not an error
+			b.location(Location.fromMonster(monster.toString())).wildernessLevel(0).pvpWorld(false);
+		}
 		Integer region = toInt(data.get("regionId"));
 		if (region != null)
 		{
@@ -149,6 +155,11 @@ final class ApiCodec
 		if ((v = toBool(data.get("skulled"))) != null)
 		{
 			b.skulled(v);
+		}
+		else if (wearsSkullItem(data.get("items")))
+		{
+			// the amulet of avarice and the cape of skulls skull you while worn (OSRS Wiki, "Amulet of avarice")
+			b.skulled(true);
 		}
 		if ((v = toBool(data.get("protectItem"))) != null)
 		{
@@ -182,6 +193,21 @@ final class ApiCodec
 		return b.build();
 	}
 
+	static final int AMULET_OF_AVARICE = 22557;
+	static final int CAPE_OF_SKULLS = 23351;
+
+	private static boolean wearsSkullItem(Object rawItems)
+	{
+		for (int[] iq : items(rawItems))
+		{
+			if (iq[0] == AMULET_OF_AVARICE || iq[0] == CAPE_OF_SKULLS)
+			{
+				return true;
+			}
+		}
+		return false;
+	}
+
 	/** Who kills you, if the request says; null means "assume a player in PvP areas". */
 	static Boolean killedByPlayer(Map<String, Object> data)
 	{
@@ -196,10 +222,10 @@ final class ApiCodec
 		{
 			return l;
 		}
-		String want = norm(name);
+		String want = Location.norm(name);
 		for (Location c : Location.values())
 		{
-			if (norm(c.name()).equals(want) || norm(c.getDisplayName()).equals(want))
+			if (Location.norm(c.name()).equals(want) || Location.norm(c.getDisplayName()).equals(want))
 			{
 				return c;
 			}
@@ -209,7 +235,7 @@ final class ApiCodec
 			// "The Nightmare / Phosani's Nightmare" also answers to either name
 			for (String part : c.getDisplayName().split("/"))
 			{
-				if (norm(part).equals(want))
+				if (Location.norm(part).equals(want))
 				{
 					return c;
 				}
@@ -218,11 +244,12 @@ final class ApiCodec
 		return null;
 	}
 
-	static Map<String, Object> reply(Object requestId, EstimateSet set)
+	static Map<String, Object> reply(Object requestId, Object source, EstimateSet set)
 	{
 		Map<String, Object> m = new LinkedHashMap<>();
 		m.put("version", VERSION);
 		m.put("requestId", requestId);
+		m.put("target", source);
 		m.put("ok", true);
 		DeathEstimate e = set.getMain();
 		m.put("context", e.getContext());
@@ -259,11 +286,12 @@ final class ApiCodec
 		return m;
 	}
 
-	static Map<String, Object> error(Object requestId, String message)
+	static Map<String, Object> error(Object requestId, Object source, String message)
 	{
 		Map<String, Object> m = new LinkedHashMap<>();
 		m.put("version", VERSION);
 		m.put("requestId", requestId);
+		m.put("target", source);
 		m.put("ok", false);
 		m.put("error", message);
 		return m;
@@ -281,11 +309,6 @@ final class ApiCodec
 			out.add(m);
 		}
 		return out;
-	}
-
-	private static String norm(String s)
-	{
-		return s.toLowerCase(Locale.ROOT).replaceAll("[^a-z0-9]", "").replaceFirst("^the", "");
 	}
 
 	static Integer toInt(Object o)

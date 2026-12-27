@@ -136,6 +136,67 @@ public enum Location
 		return BY_REGION.getOrDefault(regionId, DEFAULT);
 	}
 
+	/**
+	 * Monsters whose name isn't the place's name. Anything not here or in {@link #fromName} is a normal grave death.
+	 */
+	private static final Map<String, Location> MONSTERS;
+
+	static
+	{
+		Map<String, Location> m = new HashMap<>();
+		alias(m, INFERNO, "TzKal-Zuk", "JalTok-Jad");
+		alias(m, FIGHT_CAVE, "TzTok-Jad");
+		alias(m, GROTESQUE_GUARDIANS, "Dusk", "Dawn");
+		alias(m, NIGHTMARE, "The Nightmare", "Nightmare", "Phosani's Nightmare");
+		alias(m, FORTIS_COLOSSEUM, "Sol Heredit");
+		alias(m, THEATRE_OF_BLOOD, "The Maiden of Sugadinti", "Pestilent Bloat", "Nylocas Vasilias", "Sotetseg",
+			"Xarpus", "Verzik Vitur");
+		alias(m, TOMBS_OF_AMASCUT, "Akkha", "Ba-Ba", "Kephri", "Zebak", "Tumeken's Warden", "Elidinis' Warden");
+		alias(m, CHAMBERS_OF_XERIC, "Great Olm", "Tekton", "Vasa Nistirio", "Vespula", "Vanguard", "Muttadile",
+			"Lizardman shaman", "Skeletal Mystic", "Ice demon", "Deathly ranger", "Deathly mage");
+		alias(m, GAUNTLET, "Crystalline Hunllef", "Corrupted Hunllef");
+		alias(m, ALCHEMICAL_HYDRA, "Alchemical Hydra");
+		MONSTERS = Collections.unmodifiableMap(m);
+	}
+
+	private static void alias(Map<String, Location> m, Location l, String... monsters)
+	{
+		for (String name : monsters)
+		{
+			m.put(norm(name), l);
+		}
+	}
+
+	/** Lower case, letters and digits only, no leading "the", no "(awakened)"-style suffix. */
+	public static String norm(String s)
+	{
+		String n = s.toLowerCase(java.util.Locale.ROOT).replaceAll("\\(.*?\\)", "").replaceAll("[^a-z0-9]", "");
+		return n.startsWith("the") && n.length() > 3 ? n.substring(3) : n;
+	}
+
+	/** The place a monster is fought, matching place names too; unknown monsters give {@link #DEFAULT}. */
+	public static Location fromMonster(String monster)
+	{
+		if (monster == null)
+		{
+			return DEFAULT;
+		}
+		Location l = MONSTERS.get(norm(monster));
+		if (l != null)
+		{
+			return l;
+		}
+		String want = norm(monster);
+		for (Location c : values())
+		{
+			if (c != DEFAULT && (norm(c.name()).equals(want) || norm(c.displayName).equals(want)))
+			{
+				return c;
+			}
+		}
+		return DEFAULT;
+	}
+
 	/** Case-insensitive lookup by enum name, for the PluginMessage API. Unknown names give null. */
 	public static Location fromName(String name)
 	{

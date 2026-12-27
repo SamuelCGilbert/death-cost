@@ -120,7 +120,7 @@ public class ApiCodecTest
 			new DeathItem(26382, "Torva full helm", 1, 250_000_000L, true),
 			new DeathItem(12926, "Toxic blowpipe", 1, 5_000_000L, true));
 		DeathScenario wildy = DeathScenario.builder().wildernessLevel(10).build();
-		Map<String, Object> r = ApiCodec.reply("req-1", EstimateSet.compute(items, wildy, null));
+		Map<String, Object> r = ApiCodec.reply("req-1", null, EstimateSet.compute(items, wildy, null));
 		assertEquals("req-1", r.get("requestId"));
 		assertEquals(true, r.get("pvp"));
 		assertEquals(5_000_000L, r.get("totalCost"));
@@ -129,8 +129,45 @@ public class ApiCodecTest
 		// a monster kill in the Wilderness is a grave death: blowpipe 5m -> 10k
 		assertEquals(10_000L, r.get("ifKilledByMonster"));
 
-		Map<String, Object> monsterOnly = ApiCodec.reply("req-2", EstimateSet.compute(items, wildy, false));
+		Map<String, Object> monsterOnly = ApiCodec.reply("req-2", null, EstimateSet.compute(items, wildy, false));
 		assertFalse((Boolean) monsterOnly.get("pvp"));
 		assertFalse(monsterOnly.containsKey("ifKilledByMonster"));
+	}
+
+	@Test
+	public void monstersMapToPlaces()
+	{
+		assertEquals(Location.INFERNO, Location.fromMonster("TzKal-Zuk"));
+		assertEquals(Location.THEATRE_OF_BLOOD, Location.fromMonster("Verzik Vitur"));
+		assertEquals(Location.VARDORVIS, Location.fromMonster("Vardorvis (Awakened)"));
+		assertEquals(Location.VORKATH, Location.fromMonster("Vorkath"));
+		assertEquals(Location.NIGHTMARE, Location.fromMonster("Phosani's Nightmare"));
+		assertEquals(Location.DEFAULT, Location.fromMonster("Abyssal demon"));
+	}
+
+	@Test
+	public void unknownMonsterIsAGraveDeathNotAnError()
+	{
+		Map<String, Object> data = new HashMap<>();
+		data.put("monster", "Abyssal demon");
+		assertEquals(Location.DEFAULT, ApiCodec.scenario(data, DeathScenario.builder().location(Location.VORKATH).build()).getLocation());
+	}
+
+	@Test
+	public void avariceMeansSkulled()
+	{
+		Map<String, Object> data = new HashMap<>();
+		data.put("items", Arrays.asList(ApiCodec.AMULET_OF_AVARICE, 4151));
+		assertTrue(ApiCodec.scenario(data, DeathScenario.builder().build()).isSkulled());
+		data.put("skulled", false);
+		assertFalse(ApiCodec.scenario(data, DeathScenario.builder().build()).isSkulled());
+	}
+
+	@Test
+	public void sourceIsEchoedAsTarget()
+	{
+		Map<String, Object> r = ApiCodec.reply("r", "Loadout Lab", EstimateSet.compute(
+			Arrays.asList(new DeathItem(4151, "Abyssal whip", 1, 1_000_000L, true)), DeathScenario.builder().build(), null));
+		assertEquals("Loadout Lab", r.get("target"));
 	}
 }

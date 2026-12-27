@@ -200,6 +200,8 @@ public class DeathCostPlugin extends Plugin
 		}
 		Map<String, Object> data = message.getData();
 		Object requestId = data.get("requestId");
+		// "source" comes back as "target", like other plugins' PluginMessage contracts (e.g. DWMS)
+		Object source = data.get("source");
 		// item names and prices need the client thread; invoke() runs at once when already on it
 		clientThread.invoke(() ->
 		{
@@ -215,12 +217,12 @@ public class DeathCostPlugin extends Plugin
 					scenario = scenario.toBuilder().killCount(reader.killCount(scenario.getLocation())).build();
 				}
 				EstimateSet set = EstimateSet.compute(items, scenario, ApiCodec.killedByPlayer(data));
-				reply = ApiCodec.reply(requestId, set);
+				reply = ApiCodec.reply(requestId, source, set);
 			}
 			catch (RuntimeException e)
 			{
 				log.debug("Death Cost estimate request failed", e);
-				reply = ApiCodec.error(requestId, e.getMessage());
+				reply = ApiCodec.error(requestId, source, e.getMessage());
 			}
 			eventBus.post(new PluginMessage(ApiCodec.NAMESPACE, ApiCodec.REPLY, reply));
 		});

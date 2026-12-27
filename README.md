@@ -48,10 +48,11 @@ Plugin Hub plugins can't call each other's classes, so Death Cost answers reques
 ```java
 Map<String, Object> data = new HashMap<>();
 data.put("requestId", "loadout-42");          // echoed back so you can match the reply
+data.put("source", "Loadout Lab");            // echoed back as "target"
 data.put("items", List.of(                    // optional; leave it out to use what the player carries now
 	Map.of("id", ItemID.TWISTED_BOW, "quantity", 1),
 	Map.of("id", ItemID.DRAGON_ARROW, "quantity", 500)));
-data.put("location", "Vorkath");              // optional; enum name or display name, default: where the player is
+data.put("monster", "Vorkath");               // optional; or "location"; default: where the player is
 eventBus.post(new PluginMessage("deathcost", "estimate", data));
 ```
 
@@ -62,11 +63,13 @@ Optional fields; anything left out comes from the player's current state:
 | Field | Type | Meaning |
 |---|---|---|
 | `location` | String | A name from `Location.java`, e.g. `VORKATH`, `"Theatre of Blood"`, `"Phosani's Nightmare"`, `INFERNO`, `DEFAULT` (a normal grave death), `CURRENT`. An unknown name gives an error reply. Naming a place clears the current Wilderness level and PvP-world state. |
+| `monster` | String | Pick the location by the monster you fight, e.g. `"TzKal-Zuk"` (Inferno), `"Verzik Vitur"` (ToB), `"Vardorvis (Awakened)"`, `"Vorkath"`. A monster with no special death rules gives a normal grave death, not an error. `location` wins if both are given. |
 | `regionId` | int | Pick the location by map region instead. |
+| `source` | String | Your plugin's name; it comes back as `target` so you can ignore replies meant for others. |
 | `wildernessLevel` | int | 0 outside the Wilderness. |
 | `pvpWorld`, `highRisk` | boolean | Dangerous area of a PvP world / high-risk world. |
 | `killedByPlayer` | boolean | Default: true in the Wilderness and PvP areas (the costly case), and the reply then also has `ifKilledByMonster`. |
-| `skulled`, `protectItem` | boolean | |
+| `skulled`, `protectItem` | boolean | If `skulled` is left out and `items` has an amulet of avarice or cape of skulls, you count as skulled (they skull you while worn). |
 | `accountType` | String | `NORMAL`, `IRONMAN`, `ULTIMATE_IRONMAN`, `HARDCORE_IRONMAN`, `GROUP_IRONMAN`, `HARDCORE_GROUP_IRONMAN`, `UNRANKED_GROUP_IRONMAN`. |
 | `killCount` | int | Kill count for learner discounts and Zulrah. Default: the saved count. |
 | `toaDeathInvocations`, `tobEntryMode` | boolean | |
@@ -76,7 +79,7 @@ Optional fields; anything left out comes from the player's current state:
 | Field | Type | Meaning |
 |---|---|---|
 | `version` | int | `1`. |
-| `requestId` | Object | Your `requestId`. |
+| `requestId`, `target` | Object | Your `requestId` and `source`. |
 | `ok` | boolean | `false` with an `error` string when the request was bad. |
 | `totalCost` | long | Coins actually lost. |
 | `withProtectItem`, `withoutProtectItem` | long | The same death both ways. |
