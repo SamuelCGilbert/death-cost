@@ -19,7 +19,7 @@ When a number is an estimate it shows a `~` and the side panel says why.
 ## What you see
 
 - **Side panel** (gravestone icon):
-  - **Search** for a boss or place while gearing up. Fuzzy matches appear as you type (`vork`, `gg`, `tob`, `zuk`). Click a result or use Up, Down and Enter. Escape clears the search. **Back to here** shows the live cost and returns to your location.
+  - **Search** for a boss or place while gearing up. Fuzzy matches appear as you type (`vork`, `gg`, `tob`, `zuk`, `blue moon`, `callisto`). Every hiscore boss is listed, plus sub-boss names like Dusk, Rex or Verzik. Click a result or use Up, Down and Enter. Escape clears the search. **Back to here** shows the live cost and returns to your location.
   - The large number is the cost with your current gear and prayer. Hover for the exact coin amount. The orange underline marks your current **Protect Item** setting. In PvP areas the two totals compare player and monster kills. The breakdown, prayer comparison and items follow the player kill.
   - **Items** are grouped by what happens to them. Hover an icon to see the name, quantity and value. Repair and buyback groups show what you'll pay.
   - Expand **Rules and notes** for special cases, how to get items back, and what's estimated or missing.
@@ -122,10 +122,11 @@ The death rules live in `src/main/java/com/deathcost/engine/` and have no client
 
 ## Keeping the rules current
 
-RuneLite's old Items Kept on Death plugin was removed in 2020 partly because its hand-written tables went stale. Death Cost guards against that in three ways:
+RuneLite's old Items Kept on Death plugin was removed in 2020 partly because its hand-written tables went stale. Death Cost guards against that in four ways:
 
 - **Source drift check** (`.github/workflows/source-drift.yml`, weekly): `scripts/check-sources.py` compares the wiki pages the rules come from, and the game's own client scripts for grave discounts (decompiled from every cache update in [Joshua-F/osrs-dumps](https://github.com/Joshua-F/osrs-dumps)), with the versions pinned in `sources.json`. When any of them changes it opens an issue with links to each diff. After the code is checked and updated, `scripts/check-sources.py --update` pins the new versions.
 - **Weekly build against the newest RuneLite** (`.github/workflows/build.yml`): `build.gradle` uses `latest.release`, so a RuneLite API change that breaks the plugin fails the build.
+- **Every hiscore boss is searchable**: a test checks the panel search against RuneLite's list of hiscore bosses. When Jagex adds a boss and RuneLite adds it to that list, the weekly build fails until the boss's death rules are checked on the wiki and it is added.
 - **Values read from the game where possible**: learner-discount counts come from the same varps the game's fee script reads, and prices come from RuneLite's GE data, so neither can go stale.
 
 ## Credits

@@ -24,8 +24,11 @@
  */
 package com.deathcost.engine;
 
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
+import net.runelite.client.hiscore.HiscoreSkill;
+import net.runelite.client.hiscore.HiscoreSkillType;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
@@ -530,6 +533,47 @@ public class DeathCostEngineTest
 		return r.isEmpty() ? null : r.get(0).getLabel();
 	}
 
+	/**
+	 * Every boss on the hiscores must be searchable by its hiscore name. RuneLite adds new bosses to
+	 * {@link HiscoreSkill} when Jagex does, and the weekly build uses the latest RuneLite, so a new boss fails this
+	 * test until someone checks its death rules on the wiki and adds it to {@link Places}.
+	 */
+	@Test
+	public void everyHiscoreBossIsSearchable()
+	{
+		List<String> missing = new ArrayList<>();
+		for (HiscoreSkill skill : HiscoreSkill.values())
+		{
+			if (skill.getType() != HiscoreSkillType.BOSS)
+			{
+				continue;
+			}
+			String want = Places.norm(skill.getName());
+			List<Places.Target> top = Places.search(skill.getName(), 1);
+			boolean ok = !top.isEmpty() && (Places.norm(top.get(0).getLabel()).equals(want)
+				|| top.get(0).getKeywords().stream().anyMatch(k -> Places.norm(k).equals(want)));
+			if (!ok)
+			{
+				missing.add(skill.getName() + (top.isEmpty() ? "" : " (got " + top.get(0).getLabel() + ")"));
+			}
+		}
+		assertTrue("Add these bosses to Places after checking their death rules: " + missing, missing.isEmpty());
+	}
+
+	@Test
+	public void wildernessBossesSimulateTheirLevel()
+	{
+		Places.Target callisto = Places.search("callisto", 1).get(0);
+		assertEquals(40, callisto.getWildernessLevel());
+		for (Places.Target t : Places.all())
+		{
+			if (t.getWildernessLevel() > 0 && !t.getLabel().startsWith("Wilderness"))
+			{
+				assertTrue(t.getLabel(), t.getWildernessLevel() > ItemRules.DEEP_WILDERNESS_LEVEL);
+			}
+		}
+	}
+
 	@Test
 	public void searchFindsBossesFuzzily()
 	{
@@ -544,6 +588,14 @@ public class DeathCostEngineTest
 		assertEquals("Doom of Mokhaiotl", first("doom"));
 		assertEquals("Kree'arra", first("kreearra"));
 		assertTrue(first("wildy").startsWith("Wilderness"));
+		assertEquals("Perilous Moons", first("blue moon"));
+		assertEquals("Perilous Moons", first("eclipse"));
+		assertEquals("Dagannoth Kings", first("rex"));
+		assertEquals("The Royal Titans", first("branda"));
+		assertEquals("Barrows", first("dharok"));
+		assertEquals("The Gauntlet", first("cg"));
+		assertEquals("Thermonuclear smoke devil", first("thermy"));
+		assertEquals("Callisto", first("callisto"));
 		assertTrue(Places.search("", 5).isEmpty());
 		assertTrue(Places.search("qqqqzz", 5).isEmpty());
 	}

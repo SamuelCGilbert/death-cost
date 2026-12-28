@@ -196,7 +196,7 @@ final class PlaceSearch extends JPanel
 
 	static String name(Places.Target target)
 	{
-		if (target.getWildernessLevel() > 0)
+		if (target.getWildernessLevel() > 0 && target.getLabel().startsWith("Wilderness"))
 		{
 			int level = ItemRules.DEEP_WILDERNESS_LEVEL;
 			return target.getWildernessLevel() > level ? "Wilderness above " + level : "Wilderness " + level + " or below";
@@ -209,7 +209,11 @@ final class PlaceSearch extends JPanel
 		Location l = t.getLocation();
 		if (t.getWildernessLevel() > 0 || l.getKind() == LocationKind.ALWAYS_PVP)
 		{
-			return l.getKind() == LocationKind.ALWAYS_PVP ? "PvP, any death" : "PvP";
+			if (l.getKind() == LocationKind.ALWAYS_PVP)
+			{
+				return "PvP, any death";
+			}
+			return t.getLabel().startsWith("Wilderness") ? "PvP" : "PvP, Wilderness " + t.getWildernessLevel();
 		}
 		switch (l.getKind())
 		{
