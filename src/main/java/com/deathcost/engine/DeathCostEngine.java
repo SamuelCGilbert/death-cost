@@ -180,19 +180,20 @@ public final class DeathCostEngine
 		long deleted = sum(outcomes, Fate.DELETED);
 		if (deleted > 0)
 		{
-			breakdown.add(new CostLine("Always-lost items", deleted, false));
+			breakdown.add(new CostLine("Always-lost items", "Deleted", deleted, false));
 		}
 
 		if (pvp)
 		{
 			context = pvpContext(s, loc);
-			addLine(breakdown, "Lost to the killer", sum(outcomes, Fate.TO_KILLER), false);
-			addLine(breakdown, "Repairs for broken items", sum(outcomes, Fate.BROKEN), hasSceptre(outcomes));
-			addLine(breakdown, "Repairs for mangled items (500k each)", sum(outcomes, Fate.MANGLED), false);
-			addLine(breakdown, "Buying back quest rewards", sum(outcomes, Fate.REBUY), true);
+			addLine(breakdown, "Lost to the killer", "Lost to killer", sum(outcomes, Fate.TO_KILLER), false);
+			addLine(breakdown, "Repairs for broken items", "Repairs", sum(outcomes, Fate.BROKEN), hasSceptre(outcomes));
+			addLine(breakdown, "Repairs for mangled items (500k each)", "Mangled gear", sum(outcomes, Fate.MANGLED), false);
+			addLine(breakdown, "Buying back quest rewards", "Buyback", sum(outcomes, Fate.REBUY), true);
 			if (!destroyed.isEmpty())
 			{
-				breakdown.add(new CostLine("Destroyed untradeables (no coin price): " + String.join(", ", destroyed), 0, true));
+				breakdown.add(new CostLine("Destroyed untradeables (no coin price): " + String.join(", ", destroyed),
+					"Unpriced losses", 0, true));
 				notes.add("Destroyed untradeables must be earned again; they have no coin price, so they add 0 here.");
 			}
 			if (untradeableUnknown && s.isHighRisk())
@@ -278,19 +279,20 @@ public final class DeathCostEngine
 					fee = 0;
 					why = "nothing to retrieve";
 				}
-				breakdown.add(new CostLine("Retrieval fee" + (why == null ? "" : " (" + why + ")"), fee, false));
+				breakdown.add(new CostLine("Retrieval fee" + (why == null ? "" : " (" + why + ")"),
+					why != null ? why : loc == Location.VOLCANIC_MINE ? "150 numulite" : "Item retrieval", fee, false));
 				return loc.getDisplayName() + " (retrieval " + shortCoins(loc.getRetrievalFee()) + ")";
 			}
 			case RETRIEVAL_TIERED:
 			{
 				if (!s.isToaDeathInvocations())
 				{
-					breakdown.add(new CostLine("No death invocations: unlimited attempts", 0, false));
+					breakdown.add(new CostLine("No death invocations: unlimited attempts", "Unlimited attempts", 0, false));
 					notes.add("With a limited-attempts invocation, a team wipe sends items to the chest for up to 500k.");
 					return loc.getDisplayName() + " (no death invocations)";
 				}
 				long fee = Fees.grave(reclaim, iron);
-				breakdown.add(new CostLine("Retrieval fee (grave tiers, up to 500k)", fee, true));
+				breakdown.add(new CostLine("Retrieval fee (grave tiers, up to 500k)", "Team wipe", fee, true));
 				notes.add("Tombs of Amascut: the fee only applies when the whole team dies with no attempts left.");
 				return loc.getDisplayName() + " (team wipe)";
 			}
@@ -300,7 +302,7 @@ public final class DeathCostEngine
 					? "Wilderness level " + s.getWildernessLevel() + ", killed by a monster" : "Grave") : loc.getDisplayName();
 				if (uim)
 				{
-					breakdown.add(new CostLine("Items dropped on the ground (60 min, free)", 0, false));
+					breakdown.add(new CostLine("Items dropped on the ground (60 min, free)", "Ground pile (60 min)", 0, false));
 					notes.add("Ultimate ironmen keep nothing; inside instances the pile is outside the instance.");
 					return name + " (UIM death pile)";
 				}
@@ -336,8 +338,8 @@ public final class DeathCostEngine
 				{
 					stackEstimate |= o.getQuantity() > 1 && o.getValue() >= Fees.FREE_BELOW;
 				}
-				breakdown.add(new CostLine(gLabel, grave, stackEstimate));
-				alternatives.add(new CostLine("Death's Office (after 15 min)", office, stackEstimate));
+				breakdown.add(new CostLine(gLabel, "Grave fee", grave, stackEstimate));
+				alternatives.add(new CostLine("Death's Office (after 15 min)", "Death's Office", office, stackEstimate));
 				if (stackEstimate)
 				{
 					notes.add("Stacks are valued as one item for fees (inferred from the wiki's glory note).");
@@ -435,11 +437,11 @@ public final class DeathCostEngine
 		return (s.isHighRisk() ? "High-risk PvP world" : "PvP world") + ", killed by a player";
 	}
 
-	private static void addLine(List<CostLine> lines, String label, long coins, boolean estimate)
+	private static void addLine(List<CostLine> lines, String label, String compactLabel, long coins, boolean estimate)
 	{
 		if (coins > 0)
 		{
-			lines.add(new CostLine(label, coins, estimate));
+			lines.add(new CostLine(label, compactLabel, coins, estimate));
 		}
 	}
 

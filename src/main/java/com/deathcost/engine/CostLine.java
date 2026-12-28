@@ -24,16 +24,25 @@
  */
 package com.deathcost.engine;
 
+import lombok.AllArgsConstructor;
 import lombok.Value;
 
 /**
  * One line of the cost breakdown.
  */
 @Value
+@AllArgsConstructor
 public class CostLine
 {
 	String label;
+	/** A concise label for the narrow panel. The overlay and plugin API use the full label. */
+	String compactLabel;
 	long coins;
 	/** True when the number is an estimate (rule partly unknown or inferred). */
 	boolean estimate;
+
+	public CostLine(String label, long coins, boolean estimate)
+	{
+		this(label, label, coins, estimate);
+	}
 }

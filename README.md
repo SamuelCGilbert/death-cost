@@ -19,11 +19,10 @@ When a number is an estimate it shows a `~` and the side panel says why.
 ## What you see
 
 - **Side panel** (gravestone icon):
-  - **Search** a boss or place (fuzzy: `vork`, `gg`, `tob`, `zuk` all work) to see what dying there would cost with what you carry now. Handy at the GE while gearing up. **Here** goes back to where you stand.
-  - A compact summary like the overlay: the real cost, its breakdown, Death's Office, and the cost with Protect Item switched the other way.
-  - **Your items** grouped by what happens to them (kept, to grave, to the retrieval service, lost to the killer, broken, deleted), with the value of each group.
-  - **Special cases**: items with unusual rules and how to get them back. For example: skillcapes and other untradeables (grave, then Death's Office; a lost cape of accomplishment is 99k from the NPC who sells it), items deleted on death, PvP breakables (where to repair and for how much), locked items, quest rewards you buy again, slayer helmets in PvP, and items that are always kept.
-  - Notes on anything estimated or not modelled.
+  - **Search** for a boss or place while gearing up. Fuzzy matches appear as you type (`vork`, `gg`, `tob`, `zuk`). Click a result or use Up, Down and Enter. Escape clears the search. **Back to here** shows the live cost and returns to your location.
+  - The large number is the cost with your current gear and prayer. Hover for the exact coin amount. The orange underline marks your current **Protect Item** setting. In PvP areas the two totals compare player and monster kills. The breakdown, prayer comparison and items follow the player kill.
+  - **Items** are grouped by what happens to them. Hover an icon to see the name, quantity and value. Repair and buyback groups show what you'll pay.
+  - Expand **Rules and notes** for special cases, how to get items back, and what's estimated or missing.
 - **Overlay** (top left, off by default): the same summary on screen for where you stand. In the Wilderness it shows both "if a player kills you" and "if a monster kills you".
 
 ## Settings

@@ -27,6 +27,7 @@ package com.deathcost;
 import com.deathcost.engine.CostLine;
 import com.deathcost.engine.DeathCostEngine;
 import com.deathcost.engine.DeathEstimate;
+import com.deathcost.engine.DeathScenario;
 import com.deathcost.engine.Fate;
 import com.deathcost.engine.ItemOutcome;
 import com.deathcost.engine.Location;
@@ -36,333 +37,338 @@ import com.deathcost.engine.SpecialCase;
 import java.awt.BorderLayout;
 import java.awt.Color;
 import java.awt.Cursor;
+import java.awt.Dimension;
+import java.awt.Font;
 import java.awt.GridLayout;
-import java.awt.event.KeyAdapter;
-import java.awt.event.KeyEvent;
-import java.awt.event.MouseAdapter;
-import java.awt.event.MouseEvent;
 import java.util.ArrayList;
-import java.util.Collections;
 import java.util.EnumMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.function.Consumer;
+import java.util.stream.Collectors;
+import javax.swing.BorderFactory;
 import javax.swing.JButton;
 import javax.swing.JLabel;
 import javax.swing.JPanel;
+import javax.swing.JTextArea;
 import javax.swing.border.EmptyBorder;
-import javax.swing.event.DocumentEvent;
-import javax.swing.event.DocumentListener;
+import javax.swing.border.MatteBorder;
+import net.runelite.client.game.ItemManager;
 import net.runelite.client.ui.ColorScheme;
+import net.runelite.client.ui.DynamicGridLayout;
 import net.runelite.client.ui.PluginPanel;
-import net.runelite.client.ui.components.IconTextField;
+import net.runelite.client.util.AsyncBufferedImage;
 
-/**
- * Side panel: a boss/place search to simulate a death there (e.g. while gearing up at the GE), then a compact
- * summary like the overlay, what happens to the items by group, the special cases, and notes.
- */
+/** The search stays mounted while changes to the player's gear refresh the estimate. */
 class DeathCostPanel extends PluginPanel
 {
-	private static final int MAX_RESULTS = 8;
-	private static final int MAX_NAMES = 6;
-	/** Swing's HTML renderer draws CSS px about a third larger, so this fills the panel's 205 usable pixels. */
-	private static final int TEXT_WIDTH = 150;
+	static final Color MUTED = new Color(0xBEBEBE);
+	private static final Color WARNING = new Color(0xFFAD61);
+	private static final Color LOSS = new Color(0xFF7979);
+	private static final Color CARD = ColorScheme.DARKER_GRAY_COLOR;
 
-	private final IconTextField search = new IconTextField();
-	private final JPanel results = new JPanel(new GridLayout(0, 1, 0, 1));
-	private final JPanel simBar = new JPanel(new BorderLayout(4, 0));
-	private final JLabel simLabel = new JLabel();
-	private final JLabel body = new JLabel();
+	private final ItemManager itemManager;
 	private final Consumer<Places.Target> onSimulate;
-	private List<Places.Target> shown = Collections.emptyList();
+	private final JPanel body = column(9);
+	private boolean expanded;
 
-	/** {@code onSimulate} gets the picked place, or null for "back to where I stand". Runs on the Swing thread. */
-	DeathCostPanel(Consumer<Places.Target> onSimulate)
+	DeathCostPanel(ItemManager itemManager, Consumer<Places.Target> onSimulate)
 	{
+		this.itemManager = itemManager;
 		this.onSimulate = onSimulate;
-		setLayout(new BorderLayout(0, 6));
-		setBackground(ColorScheme.DARK_GRAY_COLOR);
-
-		JPanel header = new JPanel(new BorderLayout(0, 4));
-		header.setBackground(ColorScheme.DARK_GRAY_COLOR);
-		search.setIcon(IconTextField.Icon.SEARCH);
-		search.setBackground(ColorScheme.DARKER_GRAY_COLOR);
-		search.setHoverBackgroundColor(ColorScheme.DARK_GRAY_HOVER_COLOR);
-		search.setToolTipText("Search a boss or place to see what dying there would cost with what you carry now");
-		search.getDocument().addDocumentListener(new DocumentListener()
-		{
-			@Override
-			public void insertUpdate(DocumentEvent e)
-			{
-				refreshResults();
-			}
-
-			@Override
-			public void removeUpdate(DocumentEvent e)
-			{
-				refreshResults();
-			}
-
-			@Override
-			public void changedUpdate(DocumentEvent e)
-			{
-				refreshResults();
-			}
-		});
-		search.addKeyListener(new KeyAdapter()
-		{
-			@Override
-			public void keyPressed(KeyEvent e)
-			{
-				if (e.getKeyCode() == KeyEvent.VK_ENTER && !shown.isEmpty())
-				{
-					pick(shown.get(0));
-				}
-				else if (e.getKeyCode() == KeyEvent.VK_ESCAPE)
-				{
-					search.setText("");
-				}
-			}
-		});
-		search.addClearListener(this::refreshResults);
-		header.add(search, BorderLayout.NORTH);
-
-		results.setBackground(ColorScheme.DARK_GRAY_COLOR);
-		header.add(results, BorderLayout.CENTER);
-
-		simBar.setBackground(ColorScheme.DARKER_GRAY_COLOR);
-		simBar.setBorder(new EmptyBorder(4, 6, 4, 4));
-		simLabel.setForeground(Color.WHITE);
-		simBar.add(simLabel, BorderLayout.CENTER);
-		JButton back = new JButton("Here");
-		back.setToolTipText("Stop simulating and show the cost where you stand");
-		back.setFocusable(false);
-		back.addActionListener(e -> onSimulate.accept(null));
-		simBar.add(back, BorderLayout.EAST);
-		simBar.setVisible(false);
-		header.add(simBar, BorderLayout.SOUTH);
-
-		add(header, BorderLayout.NORTH);
-
-		body.setVerticalAlignment(JLabel.TOP);
-		body.setForeground(ColorScheme.LIGHT_GRAY_COLOR);
+		setLayout(new BorderLayout(0, 8));
+		setBorder(new EmptyBorder(9, 10, 10, 10));
+		add(new PlaceSearch(this, onSimulate), BorderLayout.NORTH);
 		add(body, BorderLayout.CENTER);
-		body.setText(html("<p>Log in to see what dying here costs.</p>"));
+		body.add(center(label("Log in to see your death cost", 13, MUTED)));
 	}
 
-	private void refreshResults()
+	/** Call on the Swing thread. The live cost is also available while previewing a place. */
+	void update(EstimateSet set, Places.Target target, EstimateSet here, boolean deadman)
 	{
-		results.removeAll();
-		shown = Places.search(search.getText(), MAX_RESULTS);
-		for (Places.Target t : shown)
+		body.removeAll();
+		if (deadman)
 		{
-			results.add(resultRow(t));
+			body.add(wrap("Deadman and seasonal rules unavailable. Showing normal world costs.", LOSS));
 		}
-		if (shown.isEmpty() && !search.getText().trim().isEmpty())
+		if (target != null)
 		{
-			JLabel none = new JLabel(html("<span style='color:#999999'>No match. Bosses not listed are normal grave "
-				+ "deaths: pick \"Slayer task (anywhere else)\".</span>"));
-			none.setBorder(new EmptyBorder(2, 4, 2, 4));
-			results.add(none);
+			JButton back = button("\u2190  Back to here" + (here == null ? "" : "    " + coins(here.getMain())));
+			back.setToolTipText(here == null ? "Show my location" : here.getMain().getContext() + " - " + exact(here.getMain()));
+			back.addActionListener(e -> onSimulate.accept(null));
+			body.add(back);
 		}
-		results.revalidate();
-		results.repaint();
-	}
-
-	private JLabel resultRow(Places.Target t)
-	{
-		JLabel row = new JLabel(html("<b>" + esc(t.getLabel()) + "</b> <span style='color:#999999'>"
-			+ esc(describe(t)) + "</span>"));
-		row.setOpaque(true);
-		row.setBackground(ColorScheme.DARKER_GRAY_COLOR);
-		row.setForeground(ColorScheme.LIGHT_GRAY_COLOR);
-		row.setBorder(new EmptyBorder(3, 6, 3, 6));
-		row.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
-		row.addMouseListener(new MouseAdapter()
+		DeathEstimate main = set.getMain();
+		body.add(summary(set, target));
+		if (set.getOtherProtectItem() != null)
 		{
-			@Override
-			public void mouseClicked(MouseEvent e)
-			{
-				pick(t);
-			}
-
-			@Override
-			public void mouseEntered(MouseEvent e)
-			{
-				row.setBackground(ColorScheme.DARK_GRAY_HOVER_COLOR);
-			}
-
-			@Override
-			public void mouseExited(MouseEvent e)
-			{
-				row.setBackground(ColorScheme.DARKER_GRAY_COLOR);
-			}
+			body.add(prayer(set));
+		}
+		items(main);
+		JButton details = button(expanded ? "-  Hide details" : "+  Rules and notes");
+		details.addActionListener(e ->
+		{
+			expanded = !expanded;
+			update(set, target, here, deadman);
 		});
+		body.add(details);
+		if (expanded)
+		{
+			for (SpecialCase special : main.getSpecialCases())
+			{
+				JPanel section = column(3);
+				section.add(title(special.getTitle(), 14));
+				section.add(wrap(String.join(", ", special.getItems()), WARNING));
+				section.add(wrap(special.getDetail(), MUTED));
+				body.add(section);
+			}
+			for (String note : main.getNotes())
+			{
+				body.add(wrap(note, MUTED));
+			}
+			body.add(wrap("OSRS Wiki and game fee script, 2026-12-27. GE prices.", MUTED));
+		}
+		revalidate();
+		repaint();
+	}
+
+	private static JPanel summary(EstimateSet set, Places.Target target)
+	{
+		DeathScenario s = set.getScenario();
+		DeathEstimate main = set.getMain();
+		DeathEstimate monster = set.getKilledByMonster();
+		JPanel card = column(3);
+		card.setOpaque(true);
+		card.setBackground(CARD);
+		card.setBorder(new EmptyBorder(10, 8, 10, 8));
+		String place = target != null ? PlaceSearch.name(target) : s.getLocation().getDisplayName();
+		if (target == null && s.getLocation() == Location.DEFAULT)
+		{
+			place = s.getWildernessLevel() > 0 ? "Wilderness level " + s.getWildernessLevel()
+				: main.isPvp() ? "PvP world" : "Death cost here";
+		}
+		JLabel heading = center(placeTitle(place, 16));
+		heading.setToolTipText(target == null ? main.getContext() : target.getLabel());
+		card.add(heading);
+		List<CostLine> paid = main.getBreakdown().stream()
+			.filter(line -> line.getCoins() > 0).collect(Collectors.toList());
+		if (monster == null)
+		{
+			card.add(amount(main, 30, true));
+			if (main.isPvp() || main.getKind() == LocationKind.SAFE)
+			{
+				card.add(center(label(main.isPvp() ? "Any death is PvP" : "Safe death", 14, MUTED)));
+			}
+			else if (paid.size() < 2 && !main.getBreakdown().isEmpty())
+			{
+				CostLine fee = paid.isEmpty() ? main.getBreakdown().get(0) : paid.get(0);
+				JLabel context = center(label(fee.getCompactLabel(), 14, MUTED));
+				context.setToolTipText(fee.getLabel());
+				card.add(context);
+			}
+		}
+		else
+		{
+			JPanel pair = pair();
+			pair.add(killer("Player", main));
+			pair.add(killer("Monster", monster));
+			card.add(pair);
+		}
+		addWarningsAndDiscount(card, set);
+		if (paid.size() > 1)
+		{
+			paid.forEach(line -> card.add(costRow(line)));
+		}
+		for (CostLine line : main.getAlternatives())
+		{
+			card.add(costRow(line));
+		}
+		return card;
+	}
+
+	private static void addWarningsAndDiscount(JPanel card, EstimateSet set)
+	{
+		DeathScenario s = set.getScenario();
+		DeathEstimate main = set.getMain();
+		DeathEstimate monster = set.getKilledByMonster();
+		if (main.getItems().stream().anyMatch(item -> item.getFate() == Fate.DESTROYED))
+		{
+			card.add(center(label("Unpriced items lost", 14, LOSS)));
+		}
+		if (main.isEstimate() || (monster != null && monster.isEstimate()))
+		{
+			card.add(center(label("~ Estimated cost", 13, WARNING)));
+		}
+		if (s.isHighRisk() || s.isSkulled())
+		{
+			card.add(center(label(s.isHighRisk() ? "High-risk world" : "Skulled", 13, WARNING)));
+		}
+		Location.Discount discount = s.getLocation().getDiscount();
+		Integer count = s.getKillCount();
+		if (!main.isPvp() && !s.getAccountType().isUltimate())
+		{
+			if (count == null && (discount != null || s.getLocation() == Location.ZULRAH) && main.getTotalCost() > 0)
+			{
+				card.add(center(label("Count unknown - full fee", 13, WARNING)));
+			}
+			else if (discount != null && count != null && count < discount.getThreshold())
+			{
+				String progress = count + "/" + discount.getThreshold();
+				JLabel learner = center(label(discount.getPercentOff() + "% off  (" + progress + ")", 14, DeathCostOverlay.colour(0)));
+				learner.setToolTipText("Learner discount - " + progress + " " + discount.getUnit());
+				card.add(learner);
+			}
+		}
+	}
+
+	private static JPanel costRow(CostLine line)
+	{
+		JPanel row = new JPanel(new BorderLayout(4, 0));
+		row.setOpaque(false);
+		row.setToolTipText(line.getLabel() + " - " + exact(line.getCoins()));
+		row.add(label(line.getCompactLabel(), 13, MUTED));
+		row.add(label((line.isEstimate() ? "~" : "") + DeathCostEngine.shortCoins(line.getCoins()), 13, Color.WHITE),
+			BorderLayout.EAST);
 		return row;
 	}
 
-	private void pick(Places.Target t)
+	private static JPanel killer(String name, DeathEstimate e)
 	{
-		search.setText("");
-		onSimulate.accept(t);
+		JPanel column = column(1);
+		column.add(center(label(name, 13, MUTED)));
+		column.add(amount(e, 20, false));
+		return column;
 	}
 
-	/** One-line rule summary for a search result. */
-	static String describe(Places.Target t)
+	private static JLabel amount(DeathEstimate e, int size, boolean unit)
 	{
-		Location l = t.getLocation();
-		if (t.getWildernessLevel() > 0 || l.getKind() == LocationKind.ALWAYS_PVP)
+		JLabel amount = center(title(coins(e) + (unit ? " gp" : ""), size));
+		fit(amount, unit ? 185 : 90);
+		amount.setForeground(DeathCostOverlay.colour(e.getTotalCost()));
+		amount.setToolTipText(exact(e));
+		return amount;
+	}
+
+	// Leave room for the estimate marker even on three-digit millions/billions.
+	private static void fit(JLabel label, int width)
+	{
+		while (label.getPreferredSize().width > width && label.getFont().getSize() > 12)
 		{
-			return l.getKind() == LocationKind.ALWAYS_PVP ? "PvP, any death" : "PvP";
-		}
-		switch (l.getKind())
-		{
-			case SAFE:
-				return "safe";
-			case RETRIEVAL:
-				return l == Location.VOLCANIC_MINE ? "retrieval 150 numulite"
-					: "retrieval " + DeathCostEngine.shortCoins(l.getRetrievalFee());
-			case RETRIEVAL_TIERED:
-				return "retrieval on a wipe";
-			default:
-				return l.getDiscount() != null ? "grave, learner discount" : "grave";
+			label.setFont(label.getFont().deriveFont(label.getFont().getSize2D() - 1));
 		}
 	}
 
-	/** Call on the Swing thread. {@code here} is set only while simulating, to show the cost where you stand. */
-	void update(EstimateSet set, Places.Target simulating, EstimateSet here, boolean deadman)
+	private static JPanel prayer(EstimateSet set)
 	{
-		simBar.setVisible(simulating != null);
-		if (simulating != null)
-		{
-			simLabel.setText("Simulating: " + simulating.getLabel());
-			simLabel.setToolTipText(simulating.getLabel());
-		}
-		if (set == null)
-		{
-			return;
-		}
-		StringBuilder sb = new StringBuilder();
-		if (deadman)
-		{
-			sb.append("<p style='color:#ff6666'>Deadman and seasonal worlds have their own death rules, which this "
-				+ "plugin doesn't model. These numbers are for normal worlds.</p>");
-		}
-		// a simulated Wilderness death uses a stand-in level, so name the choice rather than that level
-		String context = simulating != null && simulating.getWildernessLevel() > 0
-			? simulating.getLabel() : set.getMain().getContext();
-		summary(sb, set, context);
-		if (here != null)
-		{
-			sb.append("<div style='color:#999999'>Where you stand: ").append(esc(here.getMain().getContext()))
-				.append(", ").append(coins(here.getMain())).append("</div>");
-		}
-		items(sb, set.getMain());
-		special(sb, set.getMain().getSpecialCases());
-		notes(sb, set.getMain().getNotes());
-		sb.append("<p style='color:#777777'>Rules: OSRS Wiki and the game's fee script, 2026-12-27. Prices: GE.</p>");
-		body.setText(html(sb.toString()));
+		JPanel section = column(5);
+		section.add(center(label(set.getMain().isPvp() ? "Protect Item (PvP)" : "Protect Item", 14, Color.WHITE)));
+		boolean on = set.getScenario().isProtectItem();
+		JPanel pair = pair();
+		pair.add(option("Off", !on, on ? set.getOtherProtectItem() : set.getMain()));
+		pair.add(option("On", on, on ? set.getMain() : set.getOtherProtectItem()));
+		section.add(pair);
+		return section;
 	}
 
-	/** For tests. */
-	String bodyText()
+	private static JLabel option(String name, boolean active, DeathEstimate e)
 	{
-		return body.getText();
+		JLabel option = center(label(name + "  " + coins(e), 14, active ? Color.WHITE : MUTED));
+		fit(option, 96);
+		option.setOpaque(true);
+		option.setBorder(BorderFactory.createCompoundBorder(
+			new MatteBorder(0, 0, 2, 0, active ? ColorScheme.BRAND_ORANGE : CARD), new EmptyBorder(6, 0, 4, 0)));
+		option.setBackground(active ? ColorScheme.MEDIUM_GRAY_COLOR : CARD);
+		option.setToolTipText("Protect Item " + name + (active ? " (current)" : "") + " - " + exact(e));
+		return option;
 	}
 
-	private static void summary(StringBuilder sb, EstimateSet set, String context)
+	private void items(DeathEstimate e)
 	{
-		DeathEstimate e = set.getMain();
-		sb.append("<div style='color:#ffffff'><b>").append(esc(context)).append("</b></div>");
-		sb.append("<table width='100%' cellpadding='0' cellspacing='0'>");
-		row(sb, "<b>" + (e.isPvp() ? "If a player kills you" : "Real cost") + "</b>",
-			"<b style='font-size:110%'>" + coins(e) + "</b>", colour(e.getTotalCost()));
-		for (CostLine l : e.getBreakdown())
-		{
-			dimRow(sb, l);
-		}
-		if (set.getKilledByMonster() != null)
-		{
-			DeathEstimate m = set.getKilledByMonster();
-			row(sb, "If a monster kills you", coins(m), colour(m.getTotalCost()));
-		}
-		for (CostLine l : e.getAlternatives())
-		{
-			dimRow(sb, l);
-		}
-		DeathEstimate o = set.getOtherProtectItem();
-		if (o != null)
-		{
-			row(sb, set.getScenario().isProtectItem() ? "Without Protect Item" : "With Protect Item",
-				coins(o), colour(o.getTotalCost()));
-		}
-		sb.append("</table>");
-	}
-
-	private static void items(StringBuilder sb, DeathEstimate e)
-	{
-		if (e.getItems().isEmpty())
-		{
-			return;
-		}
 		Map<Fate, List<ItemOutcome>> groups = new EnumMap<>(Fate.class);
 		for (ItemOutcome o : e.getItems())
 		{
 			groups.computeIfAbsent(o.getFate(), k -> new ArrayList<>()).add(o);
 		}
-		sb.append("<p style='margin-top:6px'><b>Your items</b> <span style='color:#999999'>(")
-			.append(e.getKeptSlots()).append(" kept slots, ")
-			.append(DeathCostEngine.shortCoins(e.getRiskedValue())).append(" at risk)</span></p>")
-			.append("<table width='100%' cellpadding='0' cellspacing='0'>");
-		for (Map.Entry<Fate, List<ItemOutcome>> g : groups.entrySet())
+		groups.forEach((fate, group) ->
 		{
-			long value = 0;
-			long cost = 0;
-			int count = 0;
-			List<String> names = new ArrayList<>();
-			for (ItemOutcome o : g.getValue())
+			JPanel section = column(group.size() == 1 ? 1 : 4);
+			JPanel header = new JPanel(new BorderLayout(4, 0));
+			header.setOpaque(false);
+			boolean repair = fate == Fate.BROKEN || fate == Fate.MANGLED || fate == Fate.REBUY;
+			long value = group.stream().mapToLong(repair ? ItemOutcome::getCost : ItemOutcome::getValue).sum();
+			JLabel name = title(fate == Fate.DEATHBANK ? "Retrieve" : fate.getLabel(), 14);
+			name.setForeground(fateColour(fate));
+			header.add(name);
+			if (fate == Fate.DESTROYED)
 			{
-				value += o.getValue();
-				cost += o.getCost();
-				count += o.getQuantity();
-				names.add(o.getName() + (o.getQuantity() > 1 ? " x" + DeathCostEngine.shortCoins(o.getQuantity()) : ""));
+				header.add(label("Unpriced", 13, LOSS), BorderLayout.EAST);
 			}
-			// repairs and rebuys cost coins although the items have no GE value
-			boolean showCost = g.getKey() == Fate.BROKEN || g.getKey() == Fate.MANGLED || g.getKey() == Fate.REBUY;
-			long shownCoins = showCost ? cost : value;
-			row(sb, g.getKey().getLabel() + " (" + count + ")", shownCoins == 0 ? ""
-				: (showCost ? "-" : "") + DeathCostEngine.shortCoins(shownCoins), fateColour(g.getKey()));
-			sb.append("<tr><td colspan='2' style='color:#999999; padding-bottom:3px'>")
-				.append(esc(nameList(names))).append("</td></tr>");
-		}
-		sb.append("</table>");
+			else if (value > 0)
+			{
+				JLabel total = label((repair ? "-" : "") + DeathCostEngine.shortCoins(value), 13, MUTED);
+				total.setToolTipText((repair ? "Cost" : "Item value") + " - " + exact(value));
+				header.add(total, BorderLayout.EAST);
+			}
+			section.add(header);
+			if (group.size() == 1)
+			{
+				ItemOutcome item = group.get(0);
+				JPanel single = new JPanel(new BorderLayout(8, 0));
+				single.setOpaque(false);
+				JLabel icon = tile(item);
+				single.add(icon, BorderLayout.WEST);
+				JLabel description = label(item.getName(), 13, MUTED);
+				description.setToolTipText(icon.getToolTipText());
+				section.add(description);
+				single.add(section);
+				body.add(single);
+				return;
+			}
+			JPanel grid = new JPanel(new GridLayout(0, 5, 3, 3));
+			grid.setOpaque(false);
+			for (ItemOutcome item : group)
+			{
+				grid.add(tile(item));
+			}
+			section.add(grid);
+			body.add(section);
+		});
 	}
 
-	private static void special(StringBuilder sb, List<SpecialCase> cases)
+	private JLabel tile(ItemOutcome item)
 	{
-		if (cases.isEmpty())
+		JLabel tile = center(label("", 13, MUTED));
+		tile.setOpaque(true);
+		tile.setBackground(CARD);
+		tile.setPreferredSize(new Dimension(36, 36));
+		tile.setToolTipText(item.getName() + " x" + item.getQuantity() + " - " + exact(item.getValue())
+			+ (item.getCost() > 0 ? " (cost " + exact(item.getCost()) + ")" : ""));
+		AsyncBufferedImage icon = itemManager.getImage(item.getId(), item.getQuantity(), item.getQuantity() > 1);
+		if (icon != null)
 		{
-			return;
+			icon.addTo(tile);
 		}
-		sb.append("<p style='margin-top:6px'><b>Special cases</b></p>");
-		for (SpecialCase c : cases)
+		else
 		{
-			sb.append("<p style='margin-top:3px'><span style='color:#f2994a'><b>").append(esc(c.getTitle()))
-				.append("</b></span>: <span style='color:#cccccc'>").append(esc(nameList(c.getItems())))
-				.append("</span><br><span style='color:#999999'>").append(esc(c.getDetail())).append("</span></p>");
+			tile.setText(item.getName().isEmpty() ? "?" : item.getName().substring(0, 1));
 		}
+		return tile;
 	}
 
-	private static void notes(StringBuilder sb, List<String> notes)
+	private static Color fateColour(Fate fate)
 	{
-		if (notes.isEmpty())
+		switch (fate)
 		{
-			return;
-		}
-		sb.append("<p style='margin-top:6px'><b>Notes</b></p>");
-		for (String n : notes)
-		{
-			sb.append("<p style='color:#999999; margin-top:2px'>- ").append(esc(n)).append("</p>");
+			case KEPT:
+			case ALWAYS_KEPT:
+				return DeathCostOverlay.colour(0);
+			case GRAVE:
+			case GROUND:
+			case DEATHBANK:
+				return DeathCostOverlay.colour(1);
+			default:
+				return LOSS;
 		}
 	}
 
@@ -371,57 +377,98 @@ class DeathCostPanel extends PluginPanel
 		return (e.isEstimate() ? "~" : "") + DeathCostEngine.shortCoins(e.getTotalCost());
 	}
 
-	private static String nameList(List<String> names)
+	private static String exact(DeathEstimate e)
 	{
-		if (names.size() <= MAX_NAMES)
+		return (e.isEstimate() ? "Estimated " : "") + exact(e.getTotalCost());
+	}
+
+	private static String exact(long coins)
+	{
+		return String.format(Locale.US, "%,d gp", coins);
+	}
+
+	private static JPanel column(int gap)
+	{
+		JPanel panel = new JPanel(new DynamicGridLayout(0, 1, 0, gap));
+		panel.setOpaque(false);
+		return panel;
+	}
+
+	private static JPanel pair()
+	{
+		JPanel panel = new JPanel(new GridLayout(1, 2, 4, 0));
+		panel.setOpaque(false);
+		return panel;
+	}
+
+	static JLabel label(String text, int size, Color color)
+	{
+		JLabel label = new JLabel(text);
+		label.setForeground(color);
+		label.setFont(label.getFont().deriveFont(Font.PLAIN, (float) size));
+		return label;
+	}
+
+	static JLabel title(String text, int size)
+	{
+		JLabel label = label(text, size, Color.WHITE);
+		label.setFont(label.getFont().deriveFont(Font.BOLD));
+		return label;
+	}
+
+	// Break long place names at a word boundary, without CSS pixel widths.
+	static JLabel placeTitle(String text, int size)
+	{
+		JLabel heading = title(text, size);
+		if (heading.getPreferredSize().width > PANEL_WIDTH - 40)
 		{
-			return String.join(", ", names);
+			int middle = text.length() / 2;
+			int split = text.lastIndexOf(' ', middle);
+			int next = text.indexOf(' ', middle);
+			if (next > 0 && (split < 0 || next - middle < middle - split))
+			{
+				split = next;
+			}
+			if (split > 0)
+			{
+				heading.setText("<html>" + text.substring(0, split) + "<br>" + text.substring(split + 1) + "</html>");
+			}
 		}
-		return String.join(", ", names.subList(0, MAX_NAMES)) + " +" + (names.size() - MAX_NAMES) + " more";
+		return heading;
 	}
 
-	private static void row(StringBuilder sb, String left, String right, String colour)
+	private static JLabel center(JLabel label)
 	{
-		sb.append("<tr><td>").append(left).append("</td><td align='right' style='color:").append(colour).append("'>")
-			.append(right).append("</td></tr>");
+		label.setHorizontalAlignment(JLabel.CENTER);
+		return label;
 	}
 
-	private static void dimRow(StringBuilder sb, CostLine l)
+	static JButton button(String text)
 	{
-		sb.append("<tr><td style='color:#999999'>&nbsp;&nbsp;").append(esc(l.getLabel()))
-			.append("</td><td align='right' style='color:#999999'>").append(l.isEstimate() ? "~" : "")
-			.append(DeathCostEngine.shortCoins(l.getCoins())).append("</td></tr>");
+		JButton button = new JButton(text);
+		button.setContentAreaFilled(false);
+		button.setOpaque(true);
+		button.setBackground(CARD);
+		button.setForeground(Color.WHITE);
+		button.setFont(button.getFont().deriveFont(Font.PLAIN, 14f));
+		button.setBorder(new EmptyBorder(6, 9, 6, 9));
+		button.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
+		button.getModel().addChangeListener(e -> button.setBackground(button.getModel().isRollover()
+			? ColorScheme.DARK_GRAY_HOVER_COLOR : CARD));
+		return button;
 	}
 
-	private static String colour(long coins)
+	private static JTextArea wrap(String text, Color color)
 	{
-		Color c = DeathCostOverlay.colour(coins);
-		return String.format("#%02x%02x%02x", c.getRed(), c.getGreen(), c.getBlue());
-	}
-
-	private static String fateColour(Fate f)
-	{
-		switch (f)
-		{
-			case KEPT:
-			case ALWAYS_KEPT:
-				return "#5bd15b";
-			case GRAVE:
-			case GROUND:
-			case DEATHBANK:
-				return "#f2d249";
-			default:
-				return "#ff6666";
-		}
-	}
-
-	private static String html(String inner)
-	{
-		return "<html><body style='width:" + TEXT_WIDTH + "px'>" + inner + "</body></html>";
-	}
-
-	private static String esc(String s)
-	{
-		return s.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;");
+		JTextArea area = new JTextArea(text);
+		area.setEditable(false);
+		area.setFocusable(false);
+		area.setOpaque(false);
+		area.setForeground(color);
+		area.setFont(area.getFont().deriveFont(Font.PLAIN, 13f));
+		area.setLineWrap(true);
+		area.setWrapStyleWord(true);
+		area.setSize(PANEL_WIDTH - 20, Short.MAX_VALUE);
+		return area;
 	}
 }
