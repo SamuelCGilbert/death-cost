@@ -23,6 +23,8 @@ When a number is an estimate it shows a `~` and the side panel says why.
   - The large number is the cost with your current gear and prayer. Hover for the exact coin amount. The orange underline marks your current **Protect Item** setting. In PvP areas the two totals compare player and monster kills. The breakdown, prayer comparison and items follow the player kill.
   - **Items** are grouped by what happens to them. Hover an icon to see the name, quantity and value. Repair and buyback groups show what you'll pay.
   - Expand **Rules and notes** for special cases, how to get items back, and what's estimated or missing.
+  - **Getting back** is the recovery plan: where your items would end up (your grave, a grave outside the instance, or the boss's retrieval NPC), where you respawn, and the teleports and items the trip needs. It uses the [Shortest Path](https://github.com/Skretzo/shortest-path) plugin, so install that from the Plugin Hub to see the route. For a searched boss it uses where that boss's grave or retrieval point is; otherwise it uses where you stand. A grave that's still up takes the new items, so the plan goes there. Spots marked "about here" are near the real spot (the boss area or its entrance).
+- **After a death** the plugin points Shortest Path at your grave, using the game's own grave marker (so it finds graves that land outside an instance), or at the retrieval NPC. The route clears itself when the grave is gone or you reach the NPC, unless you've set a different route since.
 - **Overlay** (top left, off by default): the same summary on screen for where you stand. In the Wilderness it shows both "if a player kills you" and "if a monster kills you".
 
 ## Settings
@@ -35,12 +37,14 @@ When a number is an estimate it shows a `~` and the side panel says why.
 | Compare Protect Item | on | Also show the cost with Protect Item switched. |
 | Show Death's Office cost | on | Also show the Death's Office fee for grave deaths. |
 | Side panel | on | Add the side panel. |
+| Recovery plan | on | Show the Getting back section (needs Shortest Path). |
+| Guide me after a death | on | After a death, set Shortest Path's route to your grave or retrieval point. |
 | ToB: Entry Mode | off | Theatre of Blood Entry Mode (free retrieval). |
 | ToA: death invocations | off | Your raid has a limited-attempts invocation, so a team wipe costs up to 500k. |
 
 ## Not modelled (yet)
 
-Food and potions in supply piles, charges inside charged items, ornament kits and untradeable attachments, the cost of rebuilding a slayer helmet lost in PvP, items already sitting in a deathbank (an unsafe death deletes them; the plugin reminds you), Deadman and seasonal worlds, The Mimic location detection (pick it in the search), the wiki's note that untradeables stay with you in instances without a retrieval service, and Clan Wars. Stacks are valued as one item for fees; the wiki only implies this. A death with an earlier grave still up loses the learner discount (the game's fee script skips it when graves merge); the plugin says so but can't know about your grave.
+Food and potions in supply piles, charges inside charged items, ornament kits and untradeable attachments, the cost of rebuilding a slayer helmet lost in PvP, items already sitting in a deathbank (an unsafe death deletes them; the plugin reminds you), Deadman and seasonal worlds, The Mimic location detection (pick it in the search), the wiki's note that untradeables stay with you in instances without a retrieval service, and Clan Wars. Stacks are valued as one item for fees; the wiki only implies this. The Revenant Caves 100k entry fee you pay again after dying there. Recovery spots for Duke Sucellus and Obor have no map tile yet, so they show no route. Shortest Path plans the route with what you carry now; the plan warns when a teleport item it uses would be in the grave, but can't see your bank beyond what Shortest Path last saw. A death with an earlier grave still up loses the learner discount (the game's fee script skips it when graves merge); the plugin says so but can't know about your grave.
 
 ## For other plugins
 
@@ -127,13 +131,16 @@ RuneLite's old Items Kept on Death plugin was removed in 2020 partly because its
 - **Source drift check** (`.github/workflows/source-drift.yml`, weekly): `scripts/check-sources.py` compares the wiki pages the rules come from, and the game's own client scripts for grave discounts (decompiled from every cache update in [Joshua-F/osrs-dumps](https://github.com/Joshua-F/osrs-dumps)), with the versions pinned in `sources.json`. When any of them changes it opens an issue with links to each diff. After the code is checked and updated, `scripts/check-sources.py --update` pins the new versions.
 - **Weekly build against the newest RuneLite** (`.github/workflows/build.yml`): `build.gradle` uses `latest.release`, so a RuneLite API change that breaks the plugin fails the build.
 - **Every hiscore boss is searchable**: a test checks the panel search against RuneLite's list of hiscore bosses. When Jagex adds a boss and RuneLite adds it to that list, the weekly build fails until the boss's death rules are checked on the wiki and it is added.
-- **Values read from the game where possible**: learner-discount counts come from the same varps the game's fee script reads, and prices come from RuneLite's GE data, so neither can go stale.
+- **Every boss has a recovery spot**: a test fails when a place in the search has no recovery spot or stated reason.
+- **Values read from the game where possible**: the grave's location after a death comes from the game's own world map marker; learner-discount counts come from the same varps the game's fee script reads, and prices come from RuneLite's GE data, so neither can go stale.
 
 ## Credits
 
-- Rules and fees: the [Old School RuneScape Wiki](https://oldschool.runescape.wiki/) pages Death, Grave, Death's Office, Item Retrieval Service, Items Kept on Death, (broken), (mangled), (l), Perdu, Wilderness, PvP world, Minigames, Ultimate Ironman Mode, Cape of Accomplishment and the bosses' death mechanics sections, read 2026-12-27. Item IDs from the wiki's item data.
+- Rules and fees: the [Old School RuneScape Wiki](https://oldschool.runescape.wiki/) pages Death, Grave, Death's Office, Item Retrieval Service, Items Kept on Death, (broken), (mangled), (l), Perdu, Wilderness, PvP world, Minigames, Ultimate Ironman Mode, Cape of Accomplishment and the bosses' death mechanics sections, read 2026-12-27; the retrieval NPC pages and boss location data, read 2026-12-29. Item IDs from the wiki's item data.
 - Learner-discount areas and counts: the game's clientscript `gravestone_generic_fee_modifiers`, as decompiled in [Joshua-F/osrs-dumps](https://github.com/Joshua-F/osrs-dumps).
 - [Grave Cost](https://github.com/jason-r-taylor/grave-cost) by jason-r-taylor, and [Asset Manager](https://github.com/Philosoranen/asset-manager) by Philosoranen, both BSD-2: the first plugins to put grave, Death's Office and deathbank fees in RuneLite. Death Cost writes its own rules from the wiki but owes the idea to them.
+- [Shortest Path](https://github.com/Skretzo/shortest-path) by Skretzo and contributors (BSD-2): the routes, through its plugin-message API; respawn tiles and varbits, and boss entrance tiles (its "Evil Eye" teleport landings), from its data files.
+- Grave marker and death tile: the game's clientscript `worldmap_transmitdata` and varp `gravestone_creation_death_coord`, as decompiled in osrs-dumps.
 - [RuneLite](https://github.com/runelite/runelite) (BSD-2): map region IDs from the Discord plugin, and ideas from the old Items Kept on Death plugin (removed in 2020).
 
 ## License
