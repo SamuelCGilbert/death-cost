@@ -145,6 +145,34 @@ public class ApiCodecTest
 		assertEquals(Location.DEFAULT, Location.fromMonster("Abyssal demon"));
 	}
 
+	/** Loadout Lab sends the wiki's monster names: waves, adds and "(place)" versions must land in their place. */
+	@Test
+	public void raidAndMinigameMonstersMapToTheirPlace()
+	{
+		assertEquals(Location.NIGHTMARE_ZONE, Location.fromMonster("Dagannoth mother (Nightmare Zone)"));
+		assertEquals(Location.NIGHTMARE_ZONE, Location.fromMonster("The Kendal (Nightmare Zone)"));
+		assertEquals(Location.PEST_CONTROL, Location.fromMonster("Portal (Pest Control)"));
+		assertEquals(Location.SOUL_WARS, Location.fromMonster("Forgotten Soul (Soul Wars)"));
+		assertEquals(Location.CHAMBERS_OF_XERIC, Location.fromMonster("Guardian (Chambers of Xeric)"));
+		assertEquals(Location.TOMBS_OF_AMASCUT, Location.fromMonster("Scarab Swarm (Tombs of Amascut)"));
+		assertEquals(Location.NIGHTMARE, Location.fromMonster("Husk (Phosani's Nightmare)"));
+		assertEquals(Location.NIGHTMARE, Location.fromMonster("Totem (The Nightmare)"));
+		assertEquals(Location.FORTIS_COLOSSEUM, Location.fromMonster("Minotaur (Fortis Colosseum)"));
+		assertEquals(Location.INFERNO, Location.fromMonster("Jal-Nib"));
+		assertEquals(Location.INFERNO, Location.fromMonster("Jal-AkRek-Ket"));
+		assertEquals(Location.FIGHT_CAVE, Location.fromMonster("Tz-Kih"));
+		assertEquals(Location.FIGHT_CAVE, Location.fromMonster("Ket-Zek"));
+		assertEquals(Location.GAUNTLET, Location.fromMonster("Corrupted Dark Beast"));
+		assertEquals(Location.GAUNTLET, Location.fromMonster("Crystalline Wolf"));
+		assertEquals(Location.THEATRE_OF_BLOOD, Location.fromMonster("Nylocas Ischyros"));
+		assertEquals(Location.TOMBS_OF_AMASCUT, Location.fromMonster("Akkha's Shadow"));
+		assertEquals(Location.BARBARIAN_ASSAULT, Location.fromMonster("Penance Fighter"));
+		// a tag that isn't a place keeps the bare name's place
+		assertEquals(Location.VARDORVIS, Location.fromMonster("Vardorvis (Awakened)"));
+		assertEquals(Location.DEFAULT, Location.fromMonster("Gryphon (Troubled Tortugans)"));
+		assertEquals(Location.DEFAULT, Location.fromMonster("Zalcano"));
+	}
+
 	@Test
 	public void unknownMonsterIsAGraveDeathNotAnError()
 	{

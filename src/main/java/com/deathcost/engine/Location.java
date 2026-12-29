@@ -151,17 +151,28 @@ public enum Location
 	static
 	{
 		Map<String, Location> m = new HashMap<>();
-		alias(m, INFERNO, "TzKal-Zuk", "JalTok-Jad");
-		alias(m, FIGHT_CAVE, "TzTok-Jad");
+		// Wave and add names as the OSRS Wiki's monster pages spell them (Loadout Lab sends these), 2026-12-29.
+		alias(m, INFERNO, "TzKal-Zuk", "JalTok-Jad", "Jal-Nib", "Jal-MejRah", "Jal-Ak", "Jal-AkRek-Mej",
+			"Jal-AkRek-Xil", "Jal-AkRek-Ket", "Jal-ImKot", "Jal-Xil", "Jal-Zek", "Jal-MejJak");
+		alias(m, FIGHT_CAVE, "TzTok-Jad", "Tz-Kih", "Tz-Kek", "Tok-Xil", "Yt-MejKot", "Ket-Zek", "Yt-HurKot");
+		alias(m, BARBARIAN_ASSAULT, "Penance Fighter", "Penance Ranger", "Penance Runner", "Penance Healer",
+			"Penance Queen");
 		alias(m, GROTESQUE_GUARDIANS, "Dusk", "Dawn");
 		alias(m, NIGHTMARE, "The Nightmare", "Nightmare", "Phosani's Nightmare");
 		alias(m, FORTIS_COLOSSEUM, "Sol Heredit");
 		alias(m, THEATRE_OF_BLOOD, "The Maiden of Sugadinti", "Pestilent Bloat", "Nylocas Vasilias", "Sotetseg",
-			"Xarpus", "Verzik Vitur");
-		alias(m, TOMBS_OF_AMASCUT, "Akkha", "Ba-Ba", "Kephri", "Zebak", "Tumeken's Warden", "Elidinis' Warden");
+			"Xarpus", "Verzik Vitur", "Nylocas Athanatos", "Nylocas Hagios", "Nylocas Ischyros", "Nylocas Matomenos",
+			"Nylocas Prinkipas", "Nylocas Toxobolos");
+		alias(m, TOMBS_OF_AMASCUT, "Akkha", "Ba-Ba", "Kephri", "Zebak", "Tumeken's Warden", "Elidinis' Warden",
+			"Akkha's Shadow");
 		alias(m, CHAMBERS_OF_XERIC, "Great Olm", "Tekton", "Vasa Nistirio", "Vespula", "Vanguard", "Muttadile",
 			"Lizardman shaman", "Skeletal Mystic", "Ice demon", "Deathly ranger", "Deathly mage");
 		alias(m, GAUNTLET, "Crystalline Hunllef", "Corrupted Hunllef");
+		for (String creature : new String[]{"Bat", "Bear", "Dark Beast", "Dragon", "Rat", "Scorpion", "Spider",
+			"Unicorn", "Wolf"})
+		{
+			alias(m, GAUNTLET, "Crystalline " + creature, "Corrupted " + creature);
+		}
 		alias(m, ALCHEMICAL_HYDRA, "Alchemical Hydra");
 		alias(m, DOOM_OF_MOKHAIOTL, "Doom", "Mokhaiotl");
 		alias(m, FORTIS_COLOSSEUM, "Colosseum");
@@ -197,6 +208,22 @@ public enum Location
 		{
 			return DEFAULT;
 		}
+		// The wiki tags a monster's other versions with where they're fought: "Guardian (Chambers of Xeric)",
+		// "Dagannoth mother (Nightmare Zone)". A tag naming a place wins over the bare name.
+		java.util.regex.Matcher tag = java.util.regex.Pattern.compile("\\(([^)]*)\\)").matcher(monster);
+		while (tag.find())
+		{
+			Location at = byName(tag.group(1));
+			if (at != DEFAULT)
+			{
+				return at;
+			}
+		}
+		return byName(monster);
+	}
+
+	private static Location byName(String monster)
+	{
 		Location l = MONSTERS.get(norm(monster));
 		if (l != null)
 		{
