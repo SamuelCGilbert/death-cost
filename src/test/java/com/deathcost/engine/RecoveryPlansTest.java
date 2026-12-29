@@ -27,6 +27,8 @@ package com.deathcost.engine;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
+import java.util.HashSet;
+import java.util.Set;
 import java.util.List;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
@@ -171,19 +173,36 @@ public class RecoveryPlansTest
 	}
 
 	@Test
-	public void routeTeleportsThatYouWouldLoseAreFlagged()
+	public void routeTeleportsThatYouWouldLoseAreMarked()
 	{
-		DeathEstimate e = DeathCostEngine.estimate(GEAR, DeathScenario.builder().build());
+		List<DeathItem> gear = new ArrayList<>(GEAR);
+		gear.add(new DeathItem(9790, "Construction cape(t)", 1, 99_000L, false));
+		DeathEstimate e = DeathCostEngine.estimate(gear, DeathScenario.builder().build());
 		List<RecoveryPlan.Step> steps = Arrays.asList(
+			new RecoveryPlan.Step(RecoveryPlan.StepKind.TRAVEL, "Construction cape: Tele to POH"),
 			new RecoveryPlan.Step(RecoveryPlan.StepKind.TRAVEL, "Ring of dueling: Castle Wars"),
 			new RecoveryPlan.Step(RecoveryPlan.StepKind.TRAVEL, "Varrock Teleport"));
-		List<String> notes = RecoveryPlans.lostTeleportNotes(steps, e.getItems());
-		assertEquals(1, notes.size());
-		assertTrue(notes.get(0).contains("ring of dueling"));
+		List<RecoveryPlan.Step> marked = RecoveryPlans.markLostItems(steps, e.getItems(), null);
+		assertEquals("Construction cape", marked.get(0).getLostItem());
+		assertEquals(null, marked.get(0).getSpareInBank());
+		assertEquals("Ring of dueling", marked.get(1).getLostItem());
+		// a spell is never an item, even with a same-named tablet lost
+		assertEquals(null, marked.get(2).getLostItem());
+		// a spare in the bank is noted
+		Set<String> bank = new HashSet<>(Collections.singletonList("construction cape"));
+		assertEquals(Boolean.TRUE, RecoveryPlans.markLostItems(steps, e.getItems(), bank).get(0).getSpareInBank());
+		assertEquals(Boolean.FALSE, RecoveryPlans.markLostItems(steps, e.getItems(), bank).get(1).getSpareInBank());
 		// a kept item is still on you
 		List<ItemOutcome> kept = Collections.singletonList(new ItemOutcome(2552, "Ring of dueling(8)", 1, Fate.KEPT,
 			1000, 0, true));
-		assertTrue(RecoveryPlans.lostTeleportNotes(steps, kept).isEmpty());
+		assertEquals(null, RecoveryPlans.markLostItems(steps, kept, null).get(1).getLostItem());
+	}
+
+	@Test
+	public void eachMoonHasItsOwnLobby()
+	{
+		assertEquals(Tile.of(1440, 9656, 0), plan(place("blue moon"), null, false, null).getSpot().getTiles().get(0));
+		assertEquals(Tile.of(1414, 9632, 0), plan(place("blood moon"), null, false, null).getSpot().getTiles().get(0));
 	}
 
 	@Test

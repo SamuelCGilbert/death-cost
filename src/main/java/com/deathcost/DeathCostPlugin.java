@@ -28,14 +28,17 @@ import com.deathcost.engine.DeathItem;
 import com.deathcost.engine.DeathScenario;
 import com.deathcost.engine.Places;
 import com.deathcost.engine.RecoveryPlan;
+import com.deathcost.engine.RecoveryPlans;
 import com.google.inject.Provides;
 import java.awt.Color;
 import java.awt.Graphics2D;
 import java.awt.RenderingHints;
 import java.awt.image.BufferedImage;
 import java.util.Collections;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import javax.inject.Inject;
 import javax.swing.SwingUtilities;
 import lombok.Getter;
@@ -43,7 +46,10 @@ import lombok.Value;
 import lombok.extern.slf4j.Slf4j;
 import net.runelite.api.Client;
 import net.runelite.api.GameState;
+import net.runelite.api.Item;
 import net.runelite.api.events.ActorDeath;
+import net.runelite.api.events.ItemContainerChanged;
+import net.runelite.api.gameval.InventoryID;
 import net.runelite.api.events.GameTick;
 import net.runelite.client.callback.ClientThread;
 import net.runelite.client.config.ConfigManager;
@@ -159,6 +165,7 @@ public class DeathCostPlugin extends Plugin
 		simulating = null;
 		lastPanel = null;
 		planner.reset();
+		planner.setBankNames(null);
 	}
 
 	/** From the panel (Swing thread): simulate a death at {@code target}, or null to go back to here. */
@@ -174,6 +181,26 @@ public class DeathCostPlugin extends Plugin
 	{
 		guide.onTick();
 		refresh();
+	}
+
+	/** The bank as last seen, so the recovery plan knows whether you have a spare teleport item. */
+	@Subscribe
+	public void onItemContainerChanged(ItemContainerChanged event)
+	{
+		if (event.getContainerId() != InventoryID.BANK)
+		{
+			return;
+		}
+		Set<String> names = new HashSet<>();
+		for (Item item : event.getItemContainer().getItems())
+		{
+			if (item.getId() > 0 && item.getQuantity() > 0)
+			{
+				names.add(RecoveryPlans.baseName(itemManager.getItemComposition(item.getId()).getName()));
+			}
+		}
+		planner.setBankNames(names);
+		lastPanel = null;
 	}
 
 	/** Remember where the items are going, so the guide can lead back after the respawn. */

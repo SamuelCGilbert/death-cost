@@ -117,7 +117,13 @@ public final class RecoverySpots
 		label("The Royal Titans", GRAVE_OUTSIDE, "Outside the Royal Titans' entrance, Asgarnian Ice Dungeon", true,
 			2952, 9574, 0);
 		label("Amoxliatl", GRAVE_OUTSIDE, "Outside Amoxliatl's lair, Ruins of Tapoyauik", false, 1693, 3232, 0);
-		label("Perilous Moons", GRAVE, "Neypotzli, under Cam Torum", false, 1436, 3128, 0);
+		// Moon lobbies: next to each moon's statue, from Shortest Path's Neypotzli transports (lobby entrances and
+		// statues). Its data has no way into the Eclipse Moon lobby, so that route ends in the Streambound Cavern.
+		label("Perilous Moons", GRAVE, "Neypotzli antechamber, under Cam Torum", false, 1441, 9637, 1);
+		label("Blue Moon", GRAVE, "Blue Moon lobby, Neypotzli", false, 1440, 9656, 0);
+		label("Blood Moon", GRAVE, "Blood Moon lobby, Neypotzli", false, 1414, 9632, 0);
+		label("Eclipse Moon", GRAVE, "Eclipse Moon lobby, Neypotzli (route ends in the Streambound Cavern next door)",
+			false, 1481, 9669, 0);
 		label("Skotizo", GRAVE_OUTSIDE, "Outside Skotizo's lair, Catacombs of Kourend", false, 1666, 10050, 0);
 		// Obor's lair is instanced; its page gives no tile for the gate
 		BY_LABEL.put("Obor", RecoverySpot.of(GRAVE_OUTSIDE, "Outside Obor's gate, Edgeville Dungeon", false));

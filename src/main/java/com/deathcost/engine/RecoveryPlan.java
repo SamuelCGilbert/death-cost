@@ -66,6 +66,23 @@ public class RecoveryPlan
 	{
 		StepKind kind;
 		String text;
+		/** The item this step uses that you'd lose in the death (it goes to the grave), or null. */
+		String lostItem;
+		/** For a lost item: whether your bank (as last seen) has another; null when the bank wasn't seen. */
+		Boolean spareInBank;
+
+		public Step(StepKind kind, String text)
+		{
+			this(kind, text, null, null);
+		}
+
+		public Step(StepKind kind, String text, String lostItem, Boolean spareInBank)
+		{
+			this.kind = kind;
+			this.text = text;
+			this.lostItem = lostItem;
+			this.spareInBank = spareInBank;
+		}
 	}
 
 	Status status;
@@ -82,7 +99,13 @@ public class RecoveryPlan
 	/** Shortest Path's route cost in game ticks; -1 when unknown. */
 	@Builder.Default
 	int ticks = -1;
-	/** Warnings, such as a teleport item the route uses that will be in the grave. */
+	/**
+	 * How far from the spot the route ends, in tiles: 0 when it gets there. Shortest Path stops short when the spot
+	 * itself is blocked on its map or needs an unlock it doesn't know about.
+	 */
+	@Builder.Default
+	int tilesShort = 0;
+	/** Other warnings. Steps that use an item you'd lose are marked on the step itself. */
 	@Builder.Default
 	List<String> notes = Collections.emptyList();
 

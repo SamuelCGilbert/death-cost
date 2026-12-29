@@ -36,6 +36,9 @@ import java.util.List;
  */
 public final class DeathCostEngine
 {
+	/** Revenant Caves entry fee (OSRS Wiki, Revenant Caves). */
+	static final long REVENANT_CAVE_FEE = 100_000;
+
 	private DeathCostEngine()
 	{
 	}
@@ -190,6 +193,13 @@ public final class DeathCostEngine
 			addLine(breakdown, "Repairs for broken items", "Repairs", sum(outcomes, Fate.BROKEN), hasSceptre(outcomes));
 			addLine(breakdown, "Repairs for mangled items (500k each)", "Mangled gear", sum(outcomes, Fate.MANGLED), false);
 			addLine(breakdown, "Buying back quest rewards", "Buyback", sum(outcomes, Fate.REBUY), true);
+			if (loc == Location.REVENANT_CAVES)
+			{
+				// "Upon dying to anything inside the caves (including monsters), the fee will be lost and must be
+				// repaid before re-entering" (OSRS Wiki, Revenant Caves, rev 15444065, read 2026-12-29)
+				breakdown.add(new CostLine("Cave entry fee, paid again to go back in", "Cave fee",
+					REVENANT_CAVE_FEE, false));
+			}
 			if (!destroyed.isEmpty())
 			{
 				breakdown.add(new CostLine("Destroyed untradeables (no coin price): " + String.join(", ", destroyed),

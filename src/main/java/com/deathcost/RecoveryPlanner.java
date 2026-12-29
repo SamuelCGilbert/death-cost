@@ -33,9 +33,11 @@ import com.deathcost.engine.Respawn;
 import com.deathcost.engine.Tile;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import javax.inject.Inject;
 import javax.inject.Singleton;
 import lombok.Value;
+import lombok.extern.slf4j.Slf4j;
 import net.runelite.api.Client;
 import net.runelite.api.Player;
 import net.runelite.api.WorldView;
@@ -49,6 +51,7 @@ import net.runelite.client.config.ConfigManager;
  * Shortest Path's route between the two. A route is only asked for again when the spot, the respawn point or what you
  * carry changes. Call on the client thread.
  */
+@Slf4j
 @Singleton
 class RecoveryPlanner
 {
@@ -64,6 +67,9 @@ class RecoveryPlanner
 	@Inject
 	private ShortestPath shortestPath;
 
+	/** Base names of the items in your bank when it was last open; null until then. */
+	private volatile Set<String> bankNames;
+
 	private Key lastKey;
 	private RecoveryPlan lastPlan;
 	private int lastQueryTick = -100;
@@ -73,6 +79,11 @@ class RecoveryPlanner
 	void setOnUpdate(Runnable onUpdate)
 	{
 		this.onUpdate = onUpdate;
+	}
+
+	void setBankNames(Set<String> names)
+	{
+		bankNames = names;
 	}
 
 	void reset()
@@ -103,22 +114,22 @@ class RecoveryPlanner
 		}
 		RespawnGuess respawn = respawn();
 		Key key = new Key(base.getSpot().getTiles(), respawn.point, carriedHash);
+		List<com.deathcost.engine.ItemOutcome> outcomes = estimate.getItems();
 		if (key.equals(lastKey) && lastPlan != null)
 		{
-			return lastPlan;
+			return marked(lastPlan, outcomes);
 		}
 		boolean onlyItemsChanged = lastKey != null && lastKey.withoutItems().equals(key.withoutItems());
 		int tick = client.getTickCount();
 		if (onlyItemsChanged && tick - lastQueryTick < MIN_TICKS_BETWEEN_QUERIES && lastPlan != null)
 		{
-			return lastPlan;
+			return marked(lastPlan, outcomes);
 		}
 		lastKey = key;
 		lastQueryTick = tick;
 		RecoveryPlan asking = base.toBuilder().respawn(respawn.point).respawnAssumed(respawn.assumed).build();
 		// keep showing the old route while a new one is worked out for the same spot
 		lastPlan = onlyItemsChanged && lastPlan != null ? lastPlan : asking;
-		List<com.deathcost.engine.ItemOutcome> outcomes = estimate.getItems();
 		shortestPath.cancelQueries();
 		shortestPath.query(respawn.point.getTile(), base.getSpot().getTiles(), result ->
 		{
@@ -126,14 +137,20 @@ class RecoveryPlanner
 			{
 				return;
 			}
-			lastPlan = fromResult(asking, result, outcomes);
+			lastPlan = fromResult(asking, result);
+			if (!lastPlan.getStatus().equals(RecoveryPlan.Status.ROUTE))
+			{
+				log.debug("Death Cost: no route to {}: {}", asking.getSpot().getTiles(), result);
+			}
 			onUpdate.run();
 		});
-		return lastPlan;
+		return marked(lastPlan, outcomes);
 	}
 
-	static RecoveryPlan fromResult(RecoveryPlan asking, Map<String, Object> result,
-		List<com.deathcost.engine.ItemOutcome> outcomes)
+	/** Within this many tiles of the spot counts as getting there. */
+	static final int CLOSE_ENOUGH = 12;
+
+	static RecoveryPlan fromResult(RecoveryPlan asking, Map<String, Object> result)
 	{
 		boolean reached = Boolean.TRUE.equals(result.get("reached"));
 		List<RecoveryPlan.Step> steps = ShortestPath.steps(result.get("transports"));
@@ -142,16 +159,61 @@ class RecoveryPlanner
 			steps.add(0, new RecoveryPlan.Step(RecoveryPlan.StepKind.BANK, "Bank first"));
 		}
 		Object cost = result.get("cost");
+		int shortBy = reached ? 0 : tilesShort(result.get("closest"), asking.getSpot().getTiles());
 		RecoveryPlan.RecoveryPlanBuilder b = asking.toBuilder()
 			.steps(steps)
-			.ticks(cost instanceof Integer ? (Integer) cost : -1)
-			.notes(RecoveryPlans.lostTeleportNotes(steps, outcomes));
-		if (!reached)
+			.ticks(cost instanceof Integer && (Integer) cost >= 0 ? (Integer) cost : -1)
+			.tilesShort(shortBy);
+		if (reached || shortBy <= CLOSE_ENOUGH)
 		{
-			return b.status(RecoveryPlan.Status.NO_ROUTE)
-				.reason("Shortest Path found no full route with your unlocks and teleport settings.").build();
+			return b.status(RecoveryPlan.Status.ROUTE).build();
 		}
-		return b.status(RecoveryPlan.Status.ROUTE).build();
+		return b.status(RecoveryPlan.Status.NO_ROUTE).reason(noRouteReason(result.get("reason"))).build();
+	}
+
+	/** Shortest Path's termination reason in plain words. */
+	static String noRouteReason(Object reason)
+	{
+		String r = reason == null ? "" : reason.toString();
+		switch (r)
+		{
+			case "SEARCH_EXHAUSTED":
+				return "Shortest Path knows no way in with your unlocks and teleport settings.";
+			case "CUTOFF_REACHED":
+				return "Shortest Path gave up before finding the way (the trip is too long or complex for it).";
+			case "CANCELLED":
+			case "SHUTDOWN":
+				return "The route search was stopped. It retries when something changes.";
+			default:
+				return "Shortest Path found no full route" + (r.isEmpty() ? "." : " (" + r + ").");
+		}
+	}
+
+	/** Tiles between where the route ends and the nearest spot tile; MAX_VALUE when unknown. */
+	static int tilesShort(Object closest, List<Tile> targets)
+	{
+		if (!(closest instanceof net.runelite.api.coords.WorldPoint))
+		{
+			return Integer.MAX_VALUE;
+		}
+		net.runelite.api.coords.WorldPoint c = (net.runelite.api.coords.WorldPoint) closest;
+		Tile end = Tile.of(c.getX(), c.getY(), c.getPlane());
+		int best = Integer.MAX_VALUE;
+		for (Tile t : targets)
+		{
+			best = Math.min(best, t.distanceTo(end));
+		}
+		return best;
+	}
+
+	/** Mark the steps that use items you'd lose, against your bank as last seen. */
+	private RecoveryPlan marked(RecoveryPlan plan, List<com.deathcost.engine.ItemOutcome> outcomes)
+	{
+		if (plan == null || plan.getSteps().isEmpty())
+		{
+			return plan;
+		}
+		return plan.toBuilder().steps(RecoveryPlans.markLostItems(plan.getSteps(), outcomes, bankNames)).build();
 	}
 
 	private RecoveryPlan withRespawn(RecoveryPlan plan)

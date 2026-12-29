@@ -112,7 +112,10 @@ public final class Places
 		grave(t, "Scurrius", "rat");
 		grave(t, "The Royal Titans", "titans", "Branda", "Eldric");
 		grave(t, "Amoxliatl", "amox");
-		grave(t, "Perilous Moons", "Moons of Peril", "Lunar Chests", "Blue Moon", "Blood Moon", "Eclipse Moon");
+		grave(t, "Perilous Moons", "Moons of Peril", "Lunar Chests", "Neypotzli");
+		grave(t, "Blue Moon", "Perilous Moons", "Moons of Peril");
+		grave(t, "Blood Moon", "Perilous Moons", "Moons of Peril");
+		grave(t, "Eclipse Moon", "Perilous Moons", "Moons of Peril");
 		grave(t, "Skotizo");
 		grave(t, "Obor");
 		grave(t, "Bryophyta", "bryo");

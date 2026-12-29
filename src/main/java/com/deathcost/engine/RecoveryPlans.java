@@ -27,7 +27,9 @@ package com.deathcost.engine;
 import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.LinkedHashMap;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Set;
 
 /** Decides where a death's items end up, before any route is asked for. */
@@ -116,13 +118,16 @@ public final class RecoveryPlans
 	}
 
 	/**
-	 * Teleports on the route that use an item you'd lose: Shortest Path planned with what you carry now, but after
-	 * the death only kept items are on you. Matches the item name against the route text before the colon
-	 * ("Ring of dueling: Castle Wars").
+	 * Marks the steps that use an item you'd lose. Shortest Path planned with what you carry now, but after the death
+	 * only kept items are on you. Item teleports read "Item: destination" ("Ring of dueling: Castle Wars"); spells
+	 * have no colon ("Varrock Teleport"), so only text before a colon is matched against item names.
+	 *
+	 * @param bankNames base names of the items in your bank as last seen, or null when it wasn't seen
 	 */
-	public static List<String> lostTeleportNotes(List<RecoveryPlan.Step> steps, List<ItemOutcome> outcomes)
+	public static List<RecoveryPlan.Step> markLostItems(List<RecoveryPlan.Step> steps, List<ItemOutcome> outcomes,
+		Set<String> bankNames)
 	{
-		Set<String> lost = new LinkedHashSet<>();
+		Map<String, String> lost = new LinkedHashMap<>();
 		Set<String> kept = new LinkedHashSet<>();
 		for (ItemOutcome o : outcomes)
 		{
@@ -131,41 +136,50 @@ public final class RecoveryPlans
 			{
 				kept.add(n);
 			}
-			else
+			else if (!n.isEmpty())
 			{
-				lost.add(n);
+				lost.putIfAbsent(n, displayName(o.getName()));
 			}
 		}
-		List<String> notes = new ArrayList<>();
-		Set<String> said = new LinkedHashSet<>();
+		List<RecoveryPlan.Step> out = new ArrayList<>(steps.size());
 		for (RecoveryPlan.Step step : steps)
 		{
-			if (step.getKind() != RecoveryPlan.StepKind.TRAVEL)
+			String hit = null;
+			int colon = step.getText().indexOf(':');
+			if (step.getKind() == RecoveryPlan.StepKind.TRAVEL && colon > 0)
 			{
-				continue;
-			}
-			// item teleports read "Item: destination"; spells have no colon ("Varrock Teleport")
-			String t = step.getText();
-			int colon = t.indexOf(':');
-			if (colon <= 0)
-			{
-				continue;
-			}
-			String via = baseName(t.substring(0, colon));
-			for (String n : lost)
-			{
-				if (!kept.contains(n) && !n.isEmpty() && via.startsWith(n) && said.add(n))
+				String via = baseName(step.getText().substring(0, colon));
+				for (Map.Entry<String, String> e : lost.entrySet())
 				{
-					notes.add("You won't respawn with your " + n + ". Keep a spare in the bank.");
+					if (!kept.contains(e.getKey()) && via.startsWith(e.getKey()))
+					{
+						hit = e.getKey();
+						break;
+					}
 				}
 			}
+			if (hit == null)
+			{
+				out.add(step);
+			}
+			else
+			{
+				Boolean spare = bankNames == null ? null : bankNames.contains(hit);
+				out.add(new RecoveryPlan.Step(step.getKind(), step.getText(), lost.get(hit), spare));
+			}
 		}
-		return notes;
+		return out;
 	}
 
-	/** Lower case, without charges or dose counts: "Ring of dueling(8)" -> "ring of dueling". */
-	static String baseName(String name)
+	/** "Construction cape(t)" -> "Construction cape". */
+	static String displayName(String name)
 	{
-		return name == null ? "" : name.toLowerCase(Locale.ROOT).replaceAll("\\s*\\(\\d+\\)", "").trim();
+		return name == null ? "" : name.replaceAll("\\s*\\([^)]*\\)", "").trim();
+	}
+
+	/** Lower case, without charges, doses or "(t)": "Ring of dueling(8)" -> "ring of dueling". */
+	public static String baseName(String name)
+	{
+		return displayName(name).toLowerCase(Locale.ROOT);
 	}
 }

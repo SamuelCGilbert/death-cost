@@ -164,15 +164,14 @@ public class DeathCostPanelTest
 			ItemOutcome ring = new ItemOutcome(2552, "Ring of dueling(8)", 1, Fate.DEATHBANK, 1000, 0, true);
 			RecoveryPlan plan = RecoveryPlan.builder().status(Status.ROUTE)
 				.spot(RecoverySpots.forLocation(Location.VORKATH)).respawn(Respawn.EDGEVILLE).ticks(315)
-				.steps(steps).notes(RecoveryPlans.lostTeleportNotes(steps, List.of(ring))).build();
+				.steps(RecoveryPlans.markLostItems(steps, List.of(ring), null)).build();
 			DeathCostPanel panel = render("vorkath", null, new ArrayList<>(), plan, null);
 			assertTrue(has(panel, "Recovery plan"));
 			assertTrue(has(panel, "Retrieve from"));
 			assertTrue(has(panel, "Exact"));
 			assertTrue(has(panel, "~3 min"));
 			assertEquals(List.of("Torfinn, Rellekka docks or Ungael", "Edgeville", "Bank first",
-				"Ring of dueling: Castle Wars", "Fairy ring: CIR", "Fremennik sea boots: Rellekka",
-				"You won't respawn with your ring of dueling. Keep a spare in the bank."), lines(panel));
+				"Ring of dueling: Castle Wars", "Fairy ring: CIR", "Fremennik sea boots: Rellekka"), lines(panel));
 			panel.setSize(225, panel.getPreferredSize().height);
 			layout(panel);
 			find(panel, JTextArea.class).forEach(area ->

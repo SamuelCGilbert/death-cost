@@ -237,6 +237,25 @@ public class RecoveryRouteTest
 	}
 
 	@Test
+	public void aRouteThatEndsJustShortStillCounts()
+	{
+		RecoveryPlan asking = RecoveryPlan.builder().status(RecoveryPlan.Status.ASKING)
+			.spot(com.deathcost.engine.RecoverySpot.graveAt(Tile.of(1440, 9656, 0), "Blue Moon lobby", false)).build();
+		Map<String, Object> near = new HashMap<>();
+		near.put("reached", false);
+		near.put("closest", new WorldPoint(1440, 9650, 0));
+		near.put("reason", "SEARCH_EXHAUSTED");
+		RecoveryPlan p = RecoveryPlanner.fromResult(asking, near);
+		assertEquals(RecoveryPlan.Status.ROUTE, p.getStatus());
+		assertEquals(6, p.getTilesShort());
+		Map<String, Object> far = new HashMap<>(near);
+		far.put("closest", new WorldPoint(3221, 3218, 0));
+		RecoveryPlan q = RecoveryPlanner.fromResult(asking, far);
+		assertEquals(RecoveryPlan.Status.NO_ROUTE, q.getStatus());
+		assertTrue(q.getReason().contains("no way in"));
+	}
+
+	@Test
 	public void parsesPackedTargetsAndObstacleNames()
 	{
 		int packed = 3200 | 3201 << 15 | 1 << 30;

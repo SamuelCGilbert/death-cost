@@ -381,7 +381,10 @@ public class DeathCostEngineTest
 	{
 		DeathEstimate e = est(at(Location.REVENANT_CAVES).wildernessLevel(25), DHIDE, BOWFA, TBOW, ANGUISH, BLOWPIPE);
 		assertTrue(e.isPvp());
-		assertEquals(5_008_000, e.getTotalCost());
+		// items lost plus the 100k entry fee paid again
+		assertEquals(5_108_000, e.getTotalCost());
+		assertTrue(e.getBreakdown().stream().anyMatch(l -> "Cave fee".equals(l.getCompactLabel())
+			&& l.getCoins() == 100_000));
 	}
 
 	@Test
@@ -588,8 +591,9 @@ public class DeathCostEngineTest
 		assertEquals("Doom of Mokhaiotl", first("doom"));
 		assertEquals("Kree'arra", first("kreearra"));
 		assertTrue(first("wildy").startsWith("Wilderness"));
-		assertEquals("Perilous Moons", first("blue moon"));
-		assertEquals("Perilous Moons", first("eclipse"));
+		assertEquals("Blue Moon", first("blue moon"));
+		assertEquals("Eclipse Moon", first("eclipse"));
+		assertEquals("Perilous Moons", first("perilous"));
 		assertEquals("Dagannoth Kings", first("rex"));
 		assertEquals("The Royal Titans", first("branda"));
 		assertEquals("Barrows", first("dharok"));
