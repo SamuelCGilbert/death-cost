@@ -33,6 +33,7 @@ import com.deathcost.engine.ItemOutcome;
 import com.deathcost.engine.Location;
 import com.deathcost.engine.LocationKind;
 import com.deathcost.engine.Places;
+import com.deathcost.engine.RecoveryPlan;
 import com.deathcost.engine.SpecialCase;
 import java.awt.BorderLayout;
 import java.awt.Color;
@@ -72,6 +73,7 @@ class DeathCostPanel extends PluginPanel
 	private final Consumer<Places.Target> onSimulate;
 	private final JPanel body = column(9);
 	private boolean expanded;
+	private Runnable onStopGuide = () -> { };
 
 	DeathCostPanel(ItemManager itemManager, Consumer<Places.Target> onSimulate)
 	{
@@ -86,6 +88,22 @@ class DeathCostPanel extends PluginPanel
 
 	/** Call on the Swing thread. The live cost is also available while previewing a place. */
 	void update(EstimateSet set, Places.Target target, EstimateSet here, boolean deadman)
+	{
+		update(set, target, here, deadman, null, null);
+	}
+
+	/** Stops the after-death route; set by the plugin. */
+	void setOnStopGuide(Runnable onStopGuide)
+	{
+		this.onStopGuide = onStopGuide;
+	}
+
+	/**
+	 * Call on the Swing thread. {@code plan} is the recovery plan (null when turned off); {@code guidingTo} names
+	 * what Shortest Path is leading to after a death, or null.
+	 */
+	void update(EstimateSet set, Places.Target target, EstimateSet here, boolean deadman, RecoveryPlan plan,
+		String guidingTo)
 	{
 		body.removeAll();
 		if (deadman)
@@ -106,11 +124,19 @@ class DeathCostPanel extends PluginPanel
 			body.add(prayer(set));
 		}
 		items(main);
+		if (guidingTo != null)
+		{
+			body.add(guiding(guidingTo));
+		}
+		if (plan != null)
+		{
+			body.add(recovery(plan));
+		}
 		JButton details = button(expanded ? "-  Hide details" : "+  Rules and notes");
 		details.addActionListener(e ->
 		{
 			expanded = !expanded;
-			update(set, target, here, deadman);
+			update(set, target, here, deadman, plan, guidingTo);
 		});
 		body.add(details);
 		if (expanded)
@@ -131,6 +157,57 @@ class DeathCostPanel extends PluginPanel
 		}
 		revalidate();
 		repaint();
+	}
+
+	private JPanel guiding(String to)
+	{
+		JPanel card = column(4);
+		card.add(title("Shortest Path is leading you to " + to, 14));
+		JButton stop = button("Stop the route");
+		stop.addActionListener(e -> onStopGuide.run());
+		card.add(stop);
+		return card;
+	}
+
+	/** Placeholder layout for the recovery plan; see RecoveryPlan for the fields. */
+	static JPanel recovery(RecoveryPlan plan)
+	{
+		JPanel card = column(3);
+		card.add(title("Getting back", 14));
+		if (plan.getSpot() != null)
+		{
+			card.add(wrap((plan.getSpot().isRetrieval() ? "Items: " : "Grave: ") + plan.getSpot().getWhere()
+				+ (plan.getSpot().isExact() ? "" : " (about here)"), MUTED));
+		}
+		if (plan.getRespawn() != null)
+		{
+			card.add(wrap("You respawn in " + plan.getRespawn().getDisplayName()
+				+ (plan.isRespawnAssumed() ? " (assumed)" : ""), MUTED));
+		}
+		if (plan.getReason() != null)
+		{
+			card.add(wrap(plan.getReason(), MUTED));
+		}
+		if (plan.getStatus() == RecoveryPlan.Status.ASKING)
+		{
+			card.add(wrap("Asking Shortest Path for a route...", MUTED));
+		}
+		for (RecoveryPlan.Step step : plan.getSteps())
+		{
+			if (step.getKind() != RecoveryPlan.StepKind.OBSTACLE)
+			{
+				card.add(wrap("\u2022 " + step.getText(), Color.WHITE));
+			}
+		}
+		if (plan.minutes() > 0)
+		{
+			card.add(wrap("About " + plan.minutes() + " min", MUTED));
+		}
+		for (String note : plan.getNotes())
+		{
+			card.add(wrap(note, WARNING));
+		}
+		return card;
 	}
 
 	private static JPanel summary(EstimateSet set, Places.Target target)

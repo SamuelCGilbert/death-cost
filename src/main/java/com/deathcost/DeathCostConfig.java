@@ -40,6 +40,26 @@ public interface DeathCostConfig extends Config
 	@ConfigSection(name = "Activity settings", description = "Things the plugin can't read from the game", position = 1)
 	String activitySection = "activity";
 
+	@ConfigSection(name = "Getting back", description = "Recovery routes through the Shortest Path plugin",
+		position = 2)
+	String recoverySection = "recovery";
+
+	@ConfigItem(keyName = "recoveryPlan", name = "Recovery plan",
+		description = "Show in the side panel how you'd get back to your items, using the Shortest Path plugin",
+		section = recoverySection, position = 0)
+	default boolean recoveryPlan()
+	{
+		return true;
+	}
+
+	@ConfigItem(keyName = "guideToGrave", name = "Guide me after a death",
+		description = "After you die, point Shortest Path at your grave or retrieval point. The route is cleared once "
+			+ "the grave is gone or you get there", section = recoverySection, position = 1)
+	default boolean guideToGrave()
+	{
+		return true;
+	}
+
 	@ConfigItem(keyName = "showOverlay", name = "Show overlay",
 		description = "Show the death cost box on screen (the side panel always has it)",
 		section = overlaySection, position = 0)

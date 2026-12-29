@@ -27,6 +27,7 @@ package com.deathcost;
 import com.deathcost.engine.DeathItem;
 import com.deathcost.engine.DeathScenario;
 import com.deathcost.engine.Places;
+import com.deathcost.engine.RecoveryPlan;
 import com.google.inject.Provides;
 import java.awt.Color;
 import java.awt.Graphics2D;
@@ -42,6 +43,7 @@ import lombok.Value;
 import lombok.extern.slf4j.Slf4j;
 import net.runelite.api.Client;
 import net.runelite.api.GameState;
+import net.runelite.api.events.ActorDeath;
 import net.runelite.api.events.GameTick;
 import net.runelite.client.callback.ClientThread;
 import net.runelite.client.config.ConfigManager;
@@ -92,6 +94,15 @@ public class DeathCostPlugin extends Plugin
 	@Inject
 	private ItemManager itemManager;
 
+	@Inject
+	private ShortestPath shortestPath;
+
+	@Inject
+	private RecoveryPlanner planner;
+
+	@Inject
+	private GraveGuide guide;
+
 	@Getter
 	private volatile EstimateSet current;
 
@@ -113,6 +124,17 @@ public class DeathCostPlugin extends Plugin
 	{
 		overlayManager.add(overlay);
 		panel = new DeathCostPanel(itemManager, this::simulate);
+		panel.setOnStopGuide(() -> clientThread.invoke(() ->
+		{
+			guide.stop();
+			lastPanel = null;
+			refresh();
+		}));
+		planner.setOnUpdate(() ->
+		{
+			lastPanel = null;
+			refresh();
+		});
 		navButton = NavigationButton.builder()
 			.tooltip("Death Cost")
 			.icon(icon())
@@ -136,6 +158,7 @@ public class DeathCostPlugin extends Plugin
 		current = null;
 		simulating = null;
 		lastPanel = null;
+		planner.reset();
 	}
 
 	/** From the panel (Swing thread): simulate a death at {@code target}, or null to go back to here. */
@@ -149,7 +172,20 @@ public class DeathCostPlugin extends Plugin
 	@Subscribe
 	public void onGameTick(GameTick tick)
 	{
+		guide.onTick();
 		refresh();
+	}
+
+	/** Remember where the items are going, so the guide can lead back after the respawn. */
+	@Subscribe
+	public void onActorDeath(ActorDeath death)
+	{
+		if (death.getActor() != client.getLocalPlayer() || client.getGameState() != GameState.LOGGED_IN)
+		{
+			return;
+		}
+		EstimateSet here = EstimateSet.compute(reader.carriedItems(), reader.currentScenario(), null);
+		guide.onDeath(planner.plan(here, null, 0));
 	}
 
 	/** Recompute on the client thread; the panel only redraws when something changed. */
@@ -168,11 +204,14 @@ public class DeathCostPlugin extends Plugin
 		}
 		Places.Target target = simulating;
 		EstimateSet shown = target == null ? here : EstimateSet.compute(items, reader.scenarioAt(target), null);
-		PanelState next = new PanelState(shown, target, target == null ? null : here, reader.isDeadman());
+		RecoveryPlan plan = config.recoveryPlan() ? planner.plan(shown, target, items.hashCode()) : null;
+		PanelState next = new PanelState(shown, target, target == null ? null : here, reader.isDeadman(), plan,
+			guide.getGuidingTo());
 		if (!next.equals(lastPanel))
 		{
 			lastPanel = next;
-			SwingUtilities.invokeLater(() -> panel.update(next.shown, next.target, next.here, next.deadman));
+			SwingUtilities.invokeLater(() -> panel.update(next.shown, next.target, next.here, next.deadman, next.plan,
+				next.guidingTo));
 		}
 	}
 
@@ -200,6 +239,11 @@ public class DeathCostPlugin extends Plugin
 	@Subscribe
 	public void onPluginMessage(PluginMessage message)
 	{
+		if (ShortestPath.NAMESPACE.equals(message.getNamespace()))
+		{
+			shortestPath.onMessage(message);
+			return;
+		}
 		if (!ApiCodec.NAMESPACE.equals(message.getNamespace()))
 		{
 			return;
@@ -252,6 +296,8 @@ public class DeathCostPlugin extends Plugin
 		Places.Target target;
 		EstimateSet here;
 		boolean deadman;
+		RecoveryPlan plan;
+		String guidingTo;
 	}
 
 	/** A small gravestone, drawn so the plugin ships no binary files. */

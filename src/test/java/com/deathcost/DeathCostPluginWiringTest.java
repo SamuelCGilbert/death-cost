@@ -41,6 +41,7 @@ import net.runelite.client.callback.ClientThread;
 import net.runelite.client.config.ConfigManager;
 import net.runelite.client.eventbus.EventBus;
 import net.runelite.client.events.PluginMessage;
+import net.runelite.client.plugins.PluginManager;
 import net.runelite.client.game.ItemManager;
 import net.runelite.client.ui.ClientToolbar;
 import net.runelite.client.ui.overlay.OverlayManager;
@@ -76,6 +77,8 @@ public class DeathCostPluginWiringTest
 	private final DeathCostConfig config = mock(DeathCostConfig.class);
 	@Bind
 	private final EventBus eventBus = new EventBus();
+	@Bind
+	private final PluginManager pluginManager = mock(PluginManager.class);
 
 	@Inject
 	private DeathCostPlugin plugin;
