@@ -212,7 +212,7 @@ class DeathCostPanel extends PluginPanel
 		{
 			card.add(place("Respawn", plan.getRespawn().getDisplayName(), plan.isRespawnAssumed() ? "Assumed" : ""));
 		}
-		if (routed)
+		if (routed || plan.getStatus() == RecoveryPlan.Status.NO_ROUTE)
 		{
 			card.add(route(plan));
 		}
@@ -258,8 +258,6 @@ class DeathCostPanel extends PluginPanel
 				return "Finding a route...";
 			case NO_SHORTEST_PATH:
 				return "Install or turn on the Shortest Path plugin.";
-			case NO_ROUTE:
-				return "No complete route found.";
 			default:
 				return null;
 		}
@@ -270,10 +268,15 @@ class DeathCostPanel extends PluginPanel
 		JPanel route = column(4);
 		route.setBorder(BorderFactory.createCompoundBorder(
 			new MatteBorder(1, 0, 0, 0, ColorScheme.MEDIUM_GRAY_COLOR), new EmptyBorder(6, 0, 0, 0)));
+		boolean partial = plan.getStatus() == RecoveryPlan.Status.NO_ROUTE;
+		if (partial && !plan.getSteps().isEmpty())
+		{
+			route.add(label("Partial route", 14, WARNING));
+		}
 		int number = 0;
 		for (RecoveryPlan.Step step : plan.getSteps())
 		{
-			if (step.getKind() == RecoveryPlan.StepKind.OBSTACLE)
+			if (!partial && step.getKind() == RecoveryPlan.StepKind.OBSTACLE)
 			{
 				continue;
 			}
@@ -282,14 +285,43 @@ class DeathCostPanel extends PluginPanel
 			JLabel index = label(++number + ".", 14, ColorScheme.GRAND_EXCHANGE_ALCH);
 			index.setVerticalAlignment(JLabel.TOP);
 			row.add(index, BorderLayout.WEST);
-			row.add(wrap(step.getText(), Color.WHITE, CARD_WIDTH - 6 - index.getPreferredSize().width));
+			int width = CARD_WIDTH - 6 - index.getPreferredSize().width;
+			JPanel directions = column(1);
+			directions.add(wrap(step.getText(), Color.WHITE, width));
+			if (step.getLostItem() != null)
+			{
+				Boolean spare = step.getSpareInBank();
+				directions.add(wrap(bankAdvice(spare),
+					Boolean.FALSE.equals(spare) ? LOSS : WARNING, width));
+			}
+			row.add(directions);
 			route.add(row);
+		}
+		if (partial)
+		{
+			route.add(wrap(plan.getReason() == null ? "No complete route found." : plan.getReason(), WARNING, CARD_WIDTH));
+			return route;
 		}
 		if (number == 0)
 		{
 			route.add(wrap("On foot", Color.WHITE, CARD_WIDTH));
 		}
+		int tiles = plan.getTilesShort();
+		if (tiles > 0)
+		{
+			route.add(wrap("Gets you within " + tiles + (tiles == 1 ? " tile." : " tiles."), WARNING, CARD_WIDTH));
+		}
 		return route;
+	}
+
+	private static String bankAdvice(Boolean spare)
+	{
+		if (spare == null)
+		{
+			return "You respawn without it.\nOpen your bank once to check for a spare.";
+		}
+		return spare ? "You respawn without it.\nGrab your banked spare."
+			: "You won't keep it. No spare.\nBank it before the fight.";
 	}
 
 	private static JPanel summary(EstimateSet set, Places.Target target)

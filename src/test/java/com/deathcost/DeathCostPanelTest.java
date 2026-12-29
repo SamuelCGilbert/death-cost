@@ -171,11 +171,47 @@ public class DeathCostPanelTest
 			assertTrue(has(panel, "Exact"));
 			assertTrue(has(panel, "~3 min"));
 			assertEquals(List.of("Torfinn, Rellekka docks or Ungael", "Edgeville", "Bank first",
-				"Ring of dueling: Castle Wars", "Fairy ring: CIR", "Fremennik sea boots: Rellekka"), lines(panel));
+				"Ring of dueling: Castle Wars", "You respawn without it.\nOpen your bank once to check for a spare.",
+				"Fairy ring: CIR", "Fremennik sea boots: Rellekka"), lines(panel));
 			panel.setSize(225, panel.getPreferredSize().height);
 			layout(panel);
 			find(panel, JTextArea.class).forEach(area ->
 				assertTrue(area.getText(), area.getHeight() >= area.getPreferredSize().height));
+		});
+	}
+
+	@Test
+	public void lostTeleportAdviceReflectsTheLastBankCheck() throws Exception
+	{
+		SwingUtilities.invokeAndWait(() ->
+		{
+			for (boolean spare : new boolean[]{true, false})
+			{
+				Step cape = new Step(StepKind.TRAVEL, "Construction cape: Tele to POH", "Construction cape", spare);
+				RecoveryPlan plan = RecoveryPlan.builder().status(Status.ROUTE)
+					.steps(List.of(cape, new Step(StepKind.TRAVEL, "K: Waterbirth Island Portal"))).build();
+				DeathCostPanel panel = render("vorkath", null, new ArrayList<>(), plan, null);
+				assertEquals(List.of("Construction cape: Tele to POH",
+					spare ? "You respawn without it.\nGrab your banked spare."
+						: "You won't keep it. No spare.\nBank it before the fight.",
+					"K: Waterbirth Island Portal"), lines(panel));
+			}
+		});
+	}
+
+	@Test
+	public void nearbyRouteKeepsTravelTimeAndShowsRemainingDistance() throws Exception
+	{
+		SwingUtilities.invokeAndWait(() ->
+		{
+			RecoveryPlan plan = RecoveryPlan.builder().status(Status.ROUTE).ticks(200).tilesShort(6)
+				.steps(List.of(new Step(StepKind.TRAVEL, "The Tomat"))).build();
+			DeathCostPanel panel = render("blue moon", null, new ArrayList<>(), plan, null);
+			assertTrue(has(panel, "~2 min"));
+			assertEquals(List.of("The Tomat", "Gets you within 6 tiles."), lines(panel));
+			RecoveryPlan walking = plan.toBuilder().steps(List.of()).tilesShort(1).build();
+			assertEquals(List.of("On foot", "Gets you within 1 tile."),
+				lines(render(null, null, new ArrayList<>(), walking, null)));
 		});
 	}
 
@@ -198,7 +234,7 @@ public class DeathCostPanelTest
 	}
 
 	@Test
-	public void recoveryWithoutARouteShowsOneStatusAndNoPartialDirections() throws Exception
+	public void recoveryWithoutDirectionsShowsOneStatus() throws Exception
 	{
 		SwingUtilities.invokeAndWait(() ->
 		{
@@ -218,11 +254,28 @@ public class DeathCostPanelTest
 			RecoveryPlan missing = asking.toBuilder().status(Status.NO_SHORTEST_PATH).build();
 			assertTrue(lines(render("vorkath", null, new ArrayList<>(), missing, null))
 				.contains("Install or turn on the Shortest Path plugin."));
-			RecoveryPlan failed = asking.toBuilder().status(Status.NO_ROUTE).ticks(500)
-				.steps(List.of(new Step(StepKind.TRAVEL, "Varrock Teleport"))).build();
+			RecoveryPlan failed = asking.toBuilder().status(Status.NO_ROUTE).build();
 			DeathCostPanel panel = render("vorkath", null, new ArrayList<>(), failed, null);
 			assertEquals(List.of("Torfinn, Rellekka docks or Ungael", "Falador", "No complete route found."), lines(panel));
+			assertFalse(has(panel, "Partial route"));
+		});
+	}
+
+	@Test
+	public void partialRouteShowsStepsAndReasonWithoutAnArrivalTime() throws Exception
+	{
+		SwingUtilities.invokeAndWait(() ->
+		{
+			String reason = RecoveryPlanner.noRouteReason("SEARCH_EXHAUSTED");
+			RecoveryPlan plan = RecoveryPlan.builder().status(Status.NO_ROUTE).reason(reason).ticks(500)
+				.tilesShort(Integer.MAX_VALUE).steps(List.of(new Step(StepKind.TRAVEL, "Mastering Mixology Minigame Teleport"),
+					new Step(StepKind.TRAVEL, "The Tomat"))).build();
+			DeathCostPanel panel = render("blue moon", null, new ArrayList<>(), plan, null);
+			assertTrue(has(panel, "Partial route"));
+			assertEquals(List.of("Mastering Mixology Minigame Teleport", "The Tomat", reason), lines(panel));
 			assertFalse(has(panel, "~5 min"));
+			assertEquals(List.of(reason), lines(render(null, null, new ArrayList<>(),
+				plan.toBuilder().steps(List.of()).build(), null)));
 		});
 	}
 
