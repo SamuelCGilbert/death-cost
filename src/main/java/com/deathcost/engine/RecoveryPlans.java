@@ -156,7 +156,7 @@ public final class RecoveryPlans
 			{
 				if (!kept.contains(n) && !n.isEmpty() && via.startsWith(n) && said.add(n))
 				{
-					notes.add("The route uses your " + n + ", which goes to the grave. Keep a spare in the bank.");
+					notes.add("You won't respawn with your " + n + ". Keep a spare in the bank.");
 				}
 			}
 		}

@@ -34,6 +34,7 @@ import com.deathcost.engine.Location;
 import com.deathcost.engine.LocationKind;
 import com.deathcost.engine.Places;
 import com.deathcost.engine.RecoveryPlan;
+import com.deathcost.engine.RecoverySpot;
 import com.deathcost.engine.SpecialCase;
 import java.awt.BorderLayout;
 import java.awt.Color;
@@ -68,6 +69,8 @@ class DeathCostPanel extends PluginPanel
 	private static final Color WARNING = new Color(0xFFAD61);
 	private static final Color LOSS = new Color(0xFF7979);
 	private static final Color CARD = ColorScheme.DARKER_GRAY_COLOR;
+	private static final int BODY_WIDTH = PANEL_WIDTH - 20;
+	private static final int CARD_WIDTH = BODY_WIDTH - 16;
 
 	private final ItemManager itemManager;
 	private final Consumer<Places.Target> onSimulate;
@@ -106,6 +109,10 @@ class DeathCostPanel extends PluginPanel
 		String guidingTo)
 	{
 		body.removeAll();
+		if (guidingTo != null)
+		{
+			body.add(guiding(guidingTo));
+		}
 		if (deadman)
 		{
 			body.add(wrap("Deadman and seasonal rules unavailable. Showing normal world costs.", LOSS));
@@ -124,13 +131,9 @@ class DeathCostPanel extends PluginPanel
 			body.add(prayer(set));
 		}
 		items(main);
-		if (guidingTo != null)
-		{
-			body.add(guiding(guidingTo));
-		}
 		if (plan != null)
 		{
-			body.add(recovery(plan));
+			body.add(recovery(plan, guidingTo != null && target == null));
 		}
 		JButton details = button(expanded ? "-  Hide details" : "+  Rules and notes");
 		details.addActionListener(e ->
@@ -161,53 +164,132 @@ class DeathCostPanel extends PluginPanel
 
 	private JPanel guiding(String to)
 	{
-		JPanel card = column(4);
-		card.add(title("Shortest Path is leading you to " + to, 14));
-		JButton stop = button("Stop the route");
+		JPanel card = new JPanel(new BorderLayout(6, 0));
+		card.setOpaque(false);
+		card.setBorder(BorderFactory.createCompoundBorder(
+			new MatteBorder(0, 3, 0, 0, ColorScheme.GRAND_EXCHANGE_PRICE), new EmptyBorder(0, 7, 0, 0)));
+		JButton stop = button("Stop");
+		stop.setBorder(BorderFactory.createCompoundBorder(
+			new MatteBorder(1, 1, 1, 1, ColorScheme.MEDIUM_GRAY_COLOR), stop.getBorder()));
+		stop.setToolTipText("Stop the route");
 		stop.addActionListener(e -> onStopGuide.run());
-		card.add(stop);
+		card.add(stop, BorderLayout.EAST);
+		card.add(wrap("Shortest Path is leading you to " + to + ".", Color.WHITE,
+			BODY_WIDTH - 16 - stop.getPreferredSize().width));
 		return card;
 	}
 
-	/** Placeholder layout for the recovery plan; see RecoveryPlan for the fields. */
-	static JPanel recovery(RecoveryPlan plan)
+	private static JPanel recovery(RecoveryPlan plan, boolean guiding)
 	{
-		JPanel card = column(3);
-		card.add(title("Getting back", 14));
-		if (plan.getSpot() != null)
+		JPanel card = column(7);
+		card.setOpaque(true);
+		card.setBackground(CARD);
+		card.setBorder(new EmptyBorder(8, 8, 8, 8));
+		boolean routed = plan.getStatus() == RecoveryPlan.Status.ROUTE;
+		JPanel header = new JPanel(new BorderLayout());
+		header.setOpaque(false);
+		header.add(title(guiding ? "If you die again" : "Recovery plan", 15));
+		if (routed && plan.minutes() > 0)
 		{
-			card.add(wrap((plan.getSpot().isRetrieval() ? "Items: " : "Grave: ") + plan.getSpot().getWhere()
-				+ (plan.getSpot().isExact() ? "" : " (about here)"), MUTED));
+			header.add(label("~" + plan.minutes() + " min", 13, MUTED), BorderLayout.EAST);
+		}
+		card.add(header);
+		RecoverySpot spot = plan.getSpot();
+		if (spot != null)
+		{
+			String name = spot.isRetrieval() ? "Retrieve from" : "Grave";
+			if (spot.getKind() == RecoverySpot.Kind.GRAVE_OUTSIDE && !spot.getWhere().startsWith("Outside "))
+			{
+				name = "Grave outside";
+			}
+			else if (spot.getKind() == RecoverySpot.Kind.RESPAWN_BESIDE_GRAVE)
+			{
+				name = "Respawn";
+			}
+			card.add(place(name, spot.getWhere(), spot.isExact() ? "Exact" : "Approx."));
 		}
 		if (plan.getRespawn() != null)
 		{
-			card.add(wrap("You respawn in " + plan.getRespawn().getDisplayName()
-				+ (plan.isRespawnAssumed() ? " (assumed)" : ""), MUTED));
+			card.add(place("Respawn", plan.getRespawn().getDisplayName(), plan.isRespawnAssumed() ? "Assumed" : ""));
 		}
-		if (plan.getReason() != null)
+		if (routed)
 		{
-			card.add(wrap(plan.getReason(), MUTED));
+			card.add(route(plan));
 		}
-		if (plan.getStatus() == RecoveryPlan.Status.ASKING)
+		else
 		{
-			card.add(wrap("Asking Shortest Path for a route...", MUTED));
-		}
-		for (RecoveryPlan.Step step : plan.getSteps())
-		{
-			if (step.getKind() != RecoveryPlan.StepKind.OBSTACLE)
+			String status = recoveryStatus(plan);
+			if (status != null)
 			{
-				card.add(wrap("\u2022 " + step.getText(), Color.WHITE));
+				JTextArea message = wrap(status, MUTED, CARD_WIDTH);
+				message.setToolTipText(plan.getReason());
+				card.add(message);
 			}
-		}
-		if (plan.minutes() > 0)
-		{
-			card.add(wrap("About " + plan.minutes() + " min", MUTED));
 		}
 		for (String note : plan.getNotes())
 		{
-			card.add(wrap(note, WARNING));
+			card.add(wrap(note, WARNING, CARD_WIDTH));
 		}
 		return card;
+	}
+
+	private static JPanel place(String name, String where, String certainty)
+	{
+		JPanel place = new JPanel(new BorderLayout());
+		place.setOpaque(false);
+		place.add(label(name, 14, MUTED));
+		place.add(label(certainty, 14, MUTED), BorderLayout.EAST);
+		place.add(wrap(where, Color.WHITE, CARD_WIDTH), BorderLayout.SOUTH);
+		return place;
+	}
+
+	private static String recoveryStatus(RecoveryPlan plan)
+	{
+		switch (plan.getStatus())
+		{
+			case NOTHING_TO_RECOVER:
+				return "Nothing to recover.";
+			case BESIDE_GRAVE:
+				// The respawn description already says it's next to the grave.
+				return plan.getSpot() == null ? "You respawn by your grave." : null;
+			case NO_SPOT:
+				return "Exact location unknown.";
+			case ASKING:
+				return "Finding a route...";
+			case NO_SHORTEST_PATH:
+				return "Install or turn on the Shortest Path plugin.";
+			case NO_ROUTE:
+				return "No complete route found.";
+			default:
+				return null;
+		}
+	}
+
+	private static JPanel route(RecoveryPlan plan)
+	{
+		JPanel route = column(4);
+		route.setBorder(BorderFactory.createCompoundBorder(
+			new MatteBorder(1, 0, 0, 0, ColorScheme.MEDIUM_GRAY_COLOR), new EmptyBorder(6, 0, 0, 0)));
+		int number = 0;
+		for (RecoveryPlan.Step step : plan.getSteps())
+		{
+			if (step.getKind() == RecoveryPlan.StepKind.OBSTACLE)
+			{
+				continue;
+			}
+			JPanel row = new JPanel(new BorderLayout(6, 0));
+			row.setOpaque(false);
+			JLabel index = label(++number + ".", 14, ColorScheme.GRAND_EXCHANGE_ALCH);
+			index.setVerticalAlignment(JLabel.TOP);
+			row.add(index, BorderLayout.WEST);
+			row.add(wrap(step.getText(), Color.WHITE, CARD_WIDTH - 6 - index.getPreferredSize().width));
+			route.add(row);
+		}
+		if (number == 0)
+		{
+			route.add(wrap("On foot", Color.WHITE, CARD_WIDTH));
+		}
+		return route;
 	}
 
 	private static JPanel summary(EstimateSet set, Places.Target target)
@@ -537,15 +619,24 @@ class DeathCostPanel extends PluginPanel
 
 	private static JTextArea wrap(String text, Color color)
 	{
+		JTextArea area = wrap(text, color, BODY_WIDTH);
+		area.setFont(area.getFont().deriveFont(13f));
+		return area;
+	}
+
+	private static JTextArea wrap(String text, Color color, int width)
+	{
 		JTextArea area = new JTextArea(text);
 		area.setEditable(false);
 		area.setFocusable(false);
 		area.setOpaque(false);
 		area.setForeground(color);
-		area.setFont(area.getFont().deriveFont(Font.PLAIN, 13f));
+		area.setBorder(new EmptyBorder(0, 0, 0, 0));
+		// Keep RuneLite's native 16 px font readable, including in narrow, wrapped rows.
+		area.setFont(area.getFont().deriveFont(Font.PLAIN, Math.max(14f, area.getFont().getSize2D())));
 		area.setLineWrap(true);
 		area.setWrapStyleWord(true);
-		area.setSize(PANEL_WIDTH - 20, Short.MAX_VALUE);
+		area.setSize(width, Short.MAX_VALUE);
 		return area;
 	}
 }

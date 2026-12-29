@@ -26,8 +26,17 @@ package com.deathcost;
 
 import com.deathcost.engine.DeathItem;
 import com.deathcost.engine.DeathScenario;
+import com.deathcost.engine.Fate;
+import com.deathcost.engine.ItemOutcome;
 import com.deathcost.engine.Location;
 import com.deathcost.engine.Places;
+import com.deathcost.engine.RecoveryPlan;
+import com.deathcost.engine.RecoveryPlan.Status;
+import com.deathcost.engine.RecoveryPlan.Step;
+import com.deathcost.engine.RecoveryPlan.StepKind;
+import com.deathcost.engine.RecoveryPlans;
+import com.deathcost.engine.RecoverySpots;
+import com.deathcost.engine.Respawn;
 import java.awt.Component;
 import java.awt.Container;
 import java.awt.event.KeyEvent;
@@ -35,6 +44,7 @@ import java.awt.event.MouseEvent;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
+import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import javax.swing.JButton;
 import javax.swing.JComponent;
@@ -66,13 +76,19 @@ public class DeathCostPanelTest
 
 	private static DeathCostPanel render(String query, Integer count, List<Places.Target> picked)
 	{
+		return render(query, count, picked, null, null);
+	}
+
+	private static DeathCostPanel render(String query, Integer count, List<Places.Target> picked, RecoveryPlan plan,
+		String guidingTo)
+	{
 		Places.Target target = query == null ? null : Places.search(query, 1).get(0);
 		DeathScenario scenario = DeathScenario.builder().location(target == null ? Location.DEFAULT : target.getLocation())
 			.wildernessLevel(target == null ? 0 : target.getWildernessLevel()).killCount(count).build();
 		EstimateSet set = EstimateSet.compute(ITEMS, scenario, null);
 		EstimateSet here = target == null ? null : EstimateSet.compute(ITEMS, DeathScenario.builder().build(), null);
 		DeathCostPanel panel = new DeathCostPanel(mock(ItemManager.class), picked::add);
-		panel.update(set, target, here, false);
+		panel.update(set, target, here, false, plan, guidingTo);
 		return panel;
 	}
 
@@ -98,6 +114,11 @@ public class DeathCostPanelTest
 	private static boolean has(DeathCostPanel panel, String text)
 	{
 		return find(panel, JLabel.class).anyMatch(l -> l.isVisible() && text.equals(l.getText()));
+	}
+
+	private static List<String> lines(DeathCostPanel panel)
+	{
+		return find(panel, JTextArea.class).map(JTextArea::getText).collect(Collectors.toList());
 	}
 
 	private static void key(JTextField field, String key)
@@ -127,6 +148,98 @@ public class DeathCostPanelTest
 			find(panel, JButton.class).filter(b -> b.getText().contains("Back to here")).findFirst().get().doClick(0);
 			assertEquals(1, picked.size());
 			assertNull(picked.get(0));
+		});
+	}
+
+	@Test
+	public void recoveryShowsBankAndTravelInOrderAndKeepsWarningsVisible() throws Exception
+	{
+		SwingUtilities.invokeAndWait(() ->
+		{
+			List<Step> steps = List.of(new Step(StepKind.BANK, "Bank first"),
+				new Step(StepKind.TRAVEL, "Ring of dueling: Castle Wars"),
+				new Step(StepKind.OBSTACLE, "Climb down ladder"),
+				new Step(StepKind.TRAVEL, "Fairy ring: CIR"),
+				new Step(StepKind.TRAVEL, "Fremennik sea boots: Rellekka"));
+			ItemOutcome ring = new ItemOutcome(2552, "Ring of dueling(8)", 1, Fate.DEATHBANK, 1000, 0, true);
+			RecoveryPlan plan = RecoveryPlan.builder().status(Status.ROUTE)
+				.spot(RecoverySpots.forLocation(Location.VORKATH)).respawn(Respawn.EDGEVILLE).ticks(315)
+				.steps(steps).notes(RecoveryPlans.lostTeleportNotes(steps, List.of(ring))).build();
+			DeathCostPanel panel = render("vorkath", null, new ArrayList<>(), plan, null);
+			assertTrue(has(panel, "Recovery plan"));
+			assertTrue(has(panel, "Retrieve from"));
+			assertTrue(has(panel, "Exact"));
+			assertTrue(has(panel, "~3 min"));
+			assertEquals(List.of("Torfinn, Rellekka docks or Ungael", "Edgeville", "Bank first",
+				"Ring of dueling: Castle Wars", "Fairy ring: CIR", "Fremennik sea boots: Rellekka",
+				"You won't respawn with your ring of dueling. Keep a spare in the bank."), lines(panel));
+			panel.setSize(225, panel.getPreferredSize().height);
+			layout(panel);
+			find(panel, JTextArea.class).forEach(area ->
+				assertTrue(area.getText(), area.getHeight() >= area.getPreferredSize().height));
+		});
+	}
+
+	@Test
+	public void walkingRouteShowsApproximateGraveAndAssumedRespawn() throws Exception
+	{
+		SwingUtilities.invokeAndWait(() ->
+		{
+			RecoveryPlan plan = RecoveryPlan.builder().status(Status.ROUTE)
+				.spot(RecoverySpots.forTarget(Places.search("araxxor", 1).get(0)))
+				.respawn(Respawn.LUMBRIDGE).respawnAssumed(true)
+				.steps(List.of(new Step(StepKind.OBSTACLE, "Open door"))).build();
+			DeathCostPanel panel = render("araxxor", null, new ArrayList<>(), plan, null);
+			assertTrue(has(panel, "Grave"));
+			assertTrue(has(panel, "Approx."));
+			assertTrue(has(panel, "Respawn"));
+			assertTrue(has(panel, "Assumed"));
+			assertEquals(List.of("Outside Araxxor's lair, Morytania Spider Cave", "Lumbridge", "On foot"), lines(panel));
+		});
+	}
+
+	@Test
+	public void recoveryWithoutARouteShowsOneStatusAndNoPartialDirections() throws Exception
+	{
+		SwingUtilities.invokeAndWait(() ->
+		{
+			RecoveryPlan safe = RecoveryPlan.builder().status(Status.NOTHING_TO_RECOVER).build();
+			assertEquals(List.of("Nothing to recover."), lines(render("inferno", null, new ArrayList<>(), safe, null)));
+			RecoveryPlan beside = RecoveryPlan.builder().status(Status.BESIDE_GRAVE)
+				.spot(RecoverySpots.forLocation(Location.YAMA)).build();
+			DeathCostPanel yama = render("yama", 4, new ArrayList<>(), beside, null);
+			assertTrue(has(yama, "Respawn"));
+			assertEquals(List.of("The Voice of Yama, next to your grave"), lines(yama));
+			RecoveryPlan unknown = RecoveryPlan.builder().status(Status.NO_SPOT).respawn(Respawn.FALADOR).build();
+			assertEquals(List.of("Falador", "Exact location unknown."),
+				lines(render(null, null, new ArrayList<>(), unknown, null)));
+			RecoveryPlan asking = unknown.toBuilder().status(Status.ASKING)
+				.spot(RecoverySpots.forLocation(Location.VORKATH)).build();
+			assertTrue(lines(render("vorkath", null, new ArrayList<>(), asking, null)).contains("Finding a route..."));
+			RecoveryPlan missing = asking.toBuilder().status(Status.NO_SHORTEST_PATH).build();
+			assertTrue(lines(render("vorkath", null, new ArrayList<>(), missing, null))
+				.contains("Install or turn on the Shortest Path plugin."));
+			RecoveryPlan failed = asking.toBuilder().status(Status.NO_ROUTE).ticks(500)
+				.steps(List.of(new Step(StepKind.TRAVEL, "Varrock Teleport"))).build();
+			DeathCostPanel panel = render("vorkath", null, new ArrayList<>(), failed, null);
+			assertEquals(List.of("Torfinn, Rellekka docks or Ungael", "Falador", "No complete route found."), lines(panel));
+			assertFalse(has(panel, "~5 min"));
+		});
+	}
+
+	@Test
+	public void guideCanStopIndependentlyOfThePlan() throws Exception
+	{
+		SwingUtilities.invokeAndWait(() ->
+		{
+			DeathCostPanel panel = render(null, null, new ArrayList<>(), null, "your grave");
+			Runnable stop = mock(Runnable.class);
+			panel.setOnStopGuide(stop);
+			assertTrue(lines(panel).contains("Shortest Path is leading you to your grave."));
+			find(panel, JButton.class).filter(b -> b.getText().equals("Stop")).findFirst().get().doClick(0);
+			verify(stop).run();
+			panel.update(EstimateSet.compute(ITEMS, DeathScenario.builder().build(), null), null, null, false);
+			assertFalse(find(panel, JButton.class).anyMatch(b -> b.getText().equals("Stop")));
 		});
 	}
 
