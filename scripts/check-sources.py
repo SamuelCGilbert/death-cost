@@ -5,6 +5,8 @@
 Sources (pinned in sources.json):
   - OSRS Wiki pages: latest revision id of each page.
   - The game's own client scripts (decompiled per cache update in Joshua-F/osrs-dumps): git blob sha.
+  - Other GitHub files the plugin relies on ("owner/repo:path"), e.g. Shortest Path's plugin-message API
+    document and its respawn data: git blob sha.
 
 Usage:
   scripts/check-sources.py            report changes; exit 1 if anything changed
@@ -49,13 +51,17 @@ def wiki_revisions(titles):
     return out
 
 
-def script_sha(path):
+def blob_sha(repo, path):
     headers = {"Accept": "application/vnd.github+json"}
     token = os.environ.get("GITHUB_TOKEN")
     if token:
         headers["Authorization"] = "Bearer " + token
-    url = "https://api.github.com/repos/%s/contents/%s" % (DUMPS, urllib.parse.quote(path))
+    url = "https://api.github.com/repos/%s/contents/%s" % (repo, urllib.parse.quote(path))
     return get_json(url, headers)["sha"]
+
+
+def script_sha(path):
+    return blob_sha(DUMPS, path)
 
 
 def main():
@@ -81,11 +87,20 @@ def main():
                            % (path, DUMPS, urllib.parse.quote(path)))
             pins["scripts"][path] = now
 
+    for key, pinned in pins.get("github", {}).items():
+        repo, path = key.split(":", 1)
+        now = blob_sha(repo, path)
+        if now != pinned:
+            changes.append("- File **%s** in %s changed: https://github.com/%s/commits/HEAD/%s"
+                           % (path, repo, repo, urllib.parse.quote(path)))
+            pins["github"][key] = now
+
     if "--update" in args:
         with open(PINS, "w") as f:
             json.dump(pins, f, indent=2, sort_keys=False)
             f.write("\n")
-        print("Pinned %d wiki pages and %d scripts." % (len(pins["wiki"]), len(pins["scripts"])))
+        print("Pinned %d wiki pages, %d scripts and %d other files."
+              % (len(pins["wiki"]), len(pins["scripts"]), len(pins.get("github", {}))))
         return 0
 
     if not changes:
@@ -93,7 +108,8 @@ def main():
         return 0
     if "--markdown" in args:
         print("These sources behind Death Cost's rules changed since they were last reviewed. Check each diff "
-              "for rule changes (fees, discounts, kept/lost items, repair costs, retrieval services, safe deaths), "
+              "for rule changes (fees, discounts, kept/lost items, repair costs, retrieval services, safe deaths, "
+              "where graves land, Shortest Path's message API), "
               "update the code and tests, then run `scripts/check-sources.py --update` and commit `sources.json`.\n")
     print("\n".join(changes))
     return 1

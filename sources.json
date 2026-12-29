@@ -15,13 +15,35 @@
     "PvP world": 15388957,
     "Minigames": 15404071,
     "Ultimate Ironman Mode": 15266339,
-    "Revenant Caves": 15397220,
+    "Revenant Caves": 15444065,
     "Barrows gloves": 15427005,
-    "Cape of Accomplishment": 15429705
+    "Cape of Accomplishment": 15444006,
+    "Orrvor quo Maten": 14932468,
+    "Magical Chest": 14416248,
+    "Mysterious Stranger (Hallowed Sepulchre)": 15360265,
+    "Arno": 14979839,
+    "Strange casket": 15437954,
+    "Shura": 15429054,
+    "Sister Senga": 14828844,
+    "Chest (Ver Sinhaza)": 14991129,
+    "Petrified Pete": 15223732,
+    "Torfinn": 15351204,
+    "Priestess Zul-Gwenwynig": 15167976,
+    "Duke Sucellus/Strategies": 15428729,
+    "Phantom Muspah": 15443488,
+    "Royal Titans": 15421819,
+    "King Black Dragon": 15435725,
+    "The Fractured Archive": 15442697
   },
   "scripts": {
     "script/[proc,gravestone_generic_fee_modifiers].cs2": "059dafbc4f2ae95dddb238be372a799050584702",
     "script/[proc,in_dom_zone].cs2": "9e33dbbfc96404f28289b5efc5009d31c122431d",
-    "script/[proc,in_tfa_zone].cs2": "34a6d07c6790c99e7eaadae1e8645cfddb36c781"
+    "script/[proc,in_tfa_zone].cs2": "34a6d07c6790c99e7eaadae1e8645cfddb36c781",
+    "script/[clientscript,worldmap_transmitdata].cs2": "ee5baf962d674eaab33d1acf84c278dd51d310d3"
+  },
+  "github": {
+    "Skretzo/shortest-path:docs/Cross-plugin-communication.md": "b6ed207fcf5c271a2090e5b6c9f72de9f6507743",
+    "Skretzo/shortest-path:src/main/resources/respawn-signals.tsv": "258576d984b8dd26fc64e3222bb9b2759648eaaf",
+    "Skretzo/shortest-path:src/main/resources/transports/teleportation_portals_poh.tsv": "cdaa7390f56465e360b1a4af28aa97906f7ad108"
   }
 }
