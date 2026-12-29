@@ -52,10 +52,21 @@ public class RecoverySpot
 	List<Tile> tiles;
 	/** False when the tile is only near the real spot (the boss area or its entrance). */
 	boolean exact;
+	/** Where to route instead when no route reaches the spot (an outside entrance), or empty. */
+	List<Tile> fallbackTiles;
+	/** The fallback in words: "the Cam Torum entrance". */
+	String fallbackWhere;
 
 	static RecoverySpot of(Kind kind, String where, boolean exact, Tile... tiles)
 	{
-		return new RecoverySpot(kind, where, Collections.unmodifiableList(Arrays.asList(tiles)), exact);
+		return new RecoverySpot(kind, where, Collections.unmodifiableList(Arrays.asList(tiles)), exact,
+			Collections.emptyList(), null);
+	}
+
+	public RecoverySpot withFallback(String fallbackWhere, Tile... tiles)
+	{
+		return new RecoverySpot(kind, where, this.tiles, exact, Collections.unmodifiableList(Arrays.asList(tiles)),
+			fallbackWhere);
 	}
 
 	public static RecoverySpot graveAt(Tile tile, String where, boolean exact)

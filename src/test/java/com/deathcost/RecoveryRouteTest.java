@@ -256,6 +256,33 @@ public class RecoveryRouteTest
 	}
 
 	@Test
+	public void fallsBackToTheOutsideEntrance()
+	{
+		Places.Target moon = place("blue moon");
+		planner.plan(at(moon), moon, 1);
+		PluginMessage first = sent.get(0);
+		Map<String, Object> fail = new HashMap<>();
+		fail.put("id", first.getData().get("id"));
+		fail.put("reached", false);
+		fail.put("reason", "SEARCH_EXHAUSTED");
+		answer("result", fail);
+		PluginMessage second = sent.get(1);
+		assertEquals(new WorldPoint(1436, 3128, 0), second.getData().get("target"));
+		Map<String, Object> ok = new HashMap<>();
+		ok.put("id", second.getData().get("id"));
+		ok.put("reached", true);
+		ok.put("cost", 200);
+		Map<String, Object> tele = new HashMap<>();
+		tele.put("displayInfo", "Mastering Mixology Minigame Teleport");
+		ok.put("transports", Collections.singletonList(tele));
+		answer("result", ok);
+		RecoveryPlan p = planner.plan(at(moon), moon, 1);
+		assertEquals(RecoveryPlan.Status.NO_ROUTE, p.getStatus());
+		assertEquals("Mastering Mixology Minigame Teleport", p.getSteps().get(0).getText());
+		assertTrue(p.getReason().startsWith("This gets you to the Cam Torum entrance."));
+	}
+
+	@Test
 	public void parsesPackedTargetsAndObstacleNames()
 	{
 		int packed = 3200 | 3201 << 15 | 1 << 30;

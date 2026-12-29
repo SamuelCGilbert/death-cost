@@ -138,9 +138,24 @@ class RecoveryPlanner
 				return;
 			}
 			lastPlan = fromResult(asking, result);
-			if (!lastPlan.getStatus().equals(RecoveryPlan.Status.ROUTE))
+			if (lastPlan.getStatus() == RecoveryPlan.Status.ROUTE)
 			{
-				log.debug("Death Cost: no route to {}: {}", asking.getSpot().getTiles(), result);
+				onUpdate.run();
+				return;
+			}
+			log.debug("Death Cost: no route to {}: {}", asking.getSpot().getTiles(), result);
+			List<Tile> fallback = asking.getSpot().getFallbackTiles();
+			if (!fallback.isEmpty())
+			{
+				// route to the outside entrance instead, so there's still a way most of the way back
+				shortestPath.query(respawn.point.getTile(), fallback, outside ->
+				{
+					if (key.equals(lastKey))
+					{
+						lastPlan = fallbackPlan(lastPlan, outside);
+						onUpdate.run();
+					}
+				});
 			}
 			onUpdate.run();
 		});
@@ -169,6 +184,28 @@ class RecoveryPlanner
 			return b.status(RecoveryPlan.Status.ROUTE).build();
 		}
 		return b.status(RecoveryPlan.Status.NO_ROUTE).reason(noRouteReason(result.get("reason"))).build();
+	}
+
+	/** The route to the spot's outside fallback, when Shortest Path won't go all the way. */
+	static RecoveryPlan fallbackPlan(RecoveryPlan failed, Map<String, Object> result)
+	{
+		if (!Boolean.TRUE.equals(result.get("reached")))
+		{
+			return failed;
+		}
+		List<RecoveryPlan.Step> steps = ShortestPath.steps(result.get("transports"));
+		if (Boolean.TRUE.equals(result.get("bankVisited")))
+		{
+			steps.add(0, new RecoveryPlan.Step(RecoveryPlan.StepKind.BANK, "Bank first"));
+		}
+		Object cost = result.get("cost");
+		return failed.toBuilder()
+			.status(RecoveryPlan.Status.NO_ROUTE)
+			.steps(steps)
+			.ticks(cost instanceof Integer && (Integer) cost >= 0 ? (Integer) cost : -1)
+			.reason("This gets you to " + failed.getSpot().getFallbackWhere() + ". Shortest Path won't route "
+				+ "further, often because it reads your quest progress as too low. Walk the rest.")
+			.build();
 	}
 
 	/** Shortest Path's termination reason in plain words. */

@@ -93,6 +93,12 @@ public final class RecoveryPlans
 			s = inInstance
 				? RecoverySpot.of(RecoverySpot.Kind.GRAVE_OUTSIDE, "Outside this instance, near its entrance", false, here)
 				: RecoverySpot.graveAt(here, "Where you're standing", true);
+			RecoverySpot near = RecoverySpots.nearestWithFallback(here);
+			if (near != null)
+			{
+				s = s.withFallback(near.getFallbackWhere(),
+					near.getFallbackTiles().toArray(new Tile[0]));
+			}
 		}
 		if (s.getKind() == RecoverySpot.Kind.RESPAWN_BESIDE_GRAVE)
 		{
@@ -151,7 +157,7 @@ public final class RecoveryPlans
 				String via = baseName(step.getText().substring(0, colon));
 				for (Map.Entry<String, String> e : lost.entrySet())
 				{
-					if (!kept.contains(e.getKey()) && via.startsWith(e.getKey()))
+					if (!kept.contains(e.getKey()) && sameItem(e.getKey(), via))
 					{
 						hit = e.getKey();
 						break;
@@ -169,6 +175,35 @@ public final class RecoveryPlans
 			}
 		}
 		return out;
+	}
+
+	/**
+	 * Whether Shortest Path's name for a teleport item ({@code via}) is the item {@code item} (both base names). Game
+	 * names can be shortened or numbered where Shortest Path's aren't: "construct. cape" is "construction cape",
+	 * "ardougne cloak 4" is "ardougne cloak". Each item word must start its word in {@code via}.
+	 */
+	static boolean sameItem(String item, String via)
+	{
+		String[] iw = words(item.replaceAll("(\\s+\\d+)+$", ""));
+		String[] vw = words(via);
+		if (iw.length == 0 || vw.length < iw.length)
+		{
+			return false;
+		}
+		for (int i = 0; i < iw.length; i++)
+		{
+			if (!vw[i].startsWith(iw[i]))
+			{
+				return false;
+			}
+		}
+		return true;
+	}
+
+	private static String[] words(String s)
+	{
+		String t = s.replaceAll("[^a-z0-9' ]", " ").trim();
+		return t.isEmpty() ? new String[0] : t.split("\\s+");
 	}
 
 	/** "Construction cape(t)" -> "Construction cape". */

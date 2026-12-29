@@ -119,11 +119,13 @@ public final class RecoverySpots
 		label("Amoxliatl", GRAVE_OUTSIDE, "Outside Amoxliatl's lair, Ruins of Tapoyauik", false, 1693, 3232, 0);
 		// Moon lobbies: next to each moon's statue, from Shortest Path's Neypotzli transports (lobby entrances and
 		// statues). Its data has no way into the Eclipse Moon lobby, so that route ends in the Streambound Cavern.
-		label("Perilous Moons", GRAVE, "Neypotzli antechamber, under Cam Torum", false, 1441, 9637, 1);
-		label("Blue Moon", GRAVE, "Blue Moon lobby, Neypotzli", false, 1440, 9656, 0);
-		label("Blood Moon", GRAVE, "Blood Moon lobby, Neypotzli", false, 1414, 9632, 0);
-		label("Eclipse Moon", GRAVE, "Eclipse Moon lobby, Neypotzli (route ends in the Streambound Cavern next door)",
-			false, 1481, 9669, 0);
+		// Each falls back to the Cam Torum entrance (Shortest Path's "Moons of Peril" Evil Eye landing) when Shortest
+		// Path won't route underground, e.g. when it reads the quest progress as too low.
+		moon("Perilous Moons", "Neypotzli antechamber, under Cam Torum", Tile.of(1441, 9637, 1));
+		moon("Blue Moon", "Blue Moon lobby, Neypotzli", Tile.of(1440, 9656, 0));
+		moon("Blood Moon", "Blood Moon lobby, Neypotzli", Tile.of(1414, 9632, 0));
+		moon("Eclipse Moon", "Eclipse Moon lobby, Neypotzli (route ends in the Streambound Cavern next door)",
+			Tile.of(1481, 9669, 0));
 		label("Skotizo", GRAVE_OUTSIDE, "Outside Skotizo's lair, Catacombs of Kourend", false, 1666, 10050, 0);
 		// Obor's lair is instanced; its page gives no tile for the gate
 		BY_LABEL.put("Obor", RecoverySpot.of(GRAVE_OUTSIDE, "Outside Obor's gate, Edgeville Dungeon", false));
@@ -171,9 +173,39 @@ public final class RecoverySpots
 		return BY_LOCATION.get(location);
 	}
 
+	/** A known spot within 80 tiles of {@code here} that has an outside fallback, or null. */
+	static RecoverySpot nearestWithFallback(Tile here)
+	{
+		RecoverySpot best = null;
+		int bestDistance = 81;
+		for (RecoverySpot s : BY_LABEL.values())
+		{
+			if (s.getFallbackTiles().isEmpty())
+			{
+				continue;
+			}
+			for (Tile t : s.getTiles())
+			{
+				int d = Math.max(Math.abs(t.getX() - here.getX()), Math.abs(t.getY() - here.getY()));
+				if (d < bestDistance)
+				{
+					bestDistance = d;
+					best = s;
+				}
+			}
+		}
+		return best;
+	}
+
 	static Map<String, RecoverySpot> labels()
 	{
 		return BY_LABEL;
+	}
+
+	private static void moon(String label, String where, Tile tile)
+	{
+		BY_LABEL.put(label, RecoverySpot.of(GRAVE, where, false, tile)
+			.withFallback("the Cam Torum entrance", Tile.of(1436, 3128, 0)));
 	}
 
 	private static void at(Location l, RecoverySpot.Kind kind, String where, boolean exact, int x, int y, int plane)

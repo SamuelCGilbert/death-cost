@@ -176,20 +176,20 @@ public class RecoveryPlansTest
 	public void routeTeleportsThatYouWouldLoseAreMarked()
 	{
 		List<DeathItem> gear = new ArrayList<>(GEAR);
-		gear.add(new DeathItem(9790, "Construction cape(t)", 1, 99_000L, false));
+		gear.add(new DeathItem(9790, "Construct. cape(t)", 1, 99_000L, false));
 		DeathEstimate e = DeathCostEngine.estimate(gear, DeathScenario.builder().build());
 		List<RecoveryPlan.Step> steps = Arrays.asList(
 			new RecoveryPlan.Step(RecoveryPlan.StepKind.TRAVEL, "Construction cape: Tele to POH"),
 			new RecoveryPlan.Step(RecoveryPlan.StepKind.TRAVEL, "Ring of dueling: Castle Wars"),
 			new RecoveryPlan.Step(RecoveryPlan.StepKind.TRAVEL, "Varrock Teleport"));
 		List<RecoveryPlan.Step> marked = RecoveryPlans.markLostItems(steps, e.getItems(), null);
-		assertEquals("Construction cape", marked.get(0).getLostItem());
+		assertEquals("Construct. cape", marked.get(0).getLostItem());
 		assertEquals(null, marked.get(0).getSpareInBank());
 		assertEquals("Ring of dueling", marked.get(1).getLostItem());
 		// a spell is never an item, even with a same-named tablet lost
 		assertEquals(null, marked.get(2).getLostItem());
 		// a spare in the bank is noted
-		Set<String> bank = new HashSet<>(Collections.singletonList("construction cape"));
+		Set<String> bank = new HashSet<>(Collections.singletonList("construct. cape"));
 		assertEquals(Boolean.TRUE, RecoveryPlans.markLostItems(steps, e.getItems(), bank).get(0).getSpareInBank());
 		assertEquals(Boolean.FALSE, RecoveryPlans.markLostItems(steps, e.getItems(), bank).get(1).getSpareInBank());
 		// a kept item is still on you
@@ -199,8 +199,23 @@ public class RecoveryPlansTest
 	}
 
 	@Test
+	public void gameItemNamesMatchShortestPathNames()
+	{
+		assertTrue(RecoveryPlans.sameItem("construct. cape", "construction cape"));
+		assertTrue(RecoveryPlans.sameItem("woodcut. cape", "woodcutting cape"));
+		assertTrue(RecoveryPlans.sameItem("ardougne cloak 4", "ardougne cloak"));
+		assertTrue(RecoveryPlans.sameItem("teleport to house", "teleport to house tablet"));
+		assertFalse(RecoveryPlans.sameItem("karamja gloves 4", "k"));
+		assertFalse(RecoveryPlans.sameItem("knife", "k"));
+		assertFalse(RecoveryPlans.sameItem("ring of wealth", "ring of dueling"));
+	}
+
+	@Test
 	public void eachMoonHasItsOwnLobby()
 	{
+		// standing in a moon lobby, the plan can still fall back to the Cam Torum entrance
+		RecoveryPlan here = plan(null, Tile.of(1441, 9655, 0), false, null);
+		assertEquals(Tile.of(1436, 3128, 0), here.getSpot().getFallbackTiles().get(0));
 		assertEquals(Tile.of(1440, 9656, 0), plan(place("blue moon"), null, false, null).getSpot().getTiles().get(0));
 		assertEquals(Tile.of(1414, 9632, 0), plan(place("blood moon"), null, false, null).getSpot().getTiles().get(0));
 	}
